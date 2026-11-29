@@ -10,7 +10,7 @@
 
 [![release](https://img.shields.io/npm/v/@sputnikzaychik/dsh-qq-bot?style=flat-square&label=release&color=6f83ff)](https://www.npmjs.com/package/@sputnikzaychik/dsh-qq-bot)
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-8b5cf6?style=flat-square)](#版本支持政策)
-[![tests](https://img.shields.io/badge/tests-2038%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
+[![tests](https://img.shields.io/badge/tests-2068%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
 [![node](https://img.shields.io/badge/node-%E2%89%A522.6-339933?style=flat-square)](https://nodejs.org/)
 [![license](https://img.shields.io/badge/license-MIT-536990?style=flat-square)](LICENSE)
 
@@ -220,7 +220,7 @@ AI 自动打标只处理新增/内容变动的图；发送有闸门（概率 / �
 ## 开发与构建
 
 ```sh
-node test/run-all.mjs   # 全量自测（49 套件；套件失败会自动重试一次并标注）
+node test/run-all.mjs   # 全量自测（50 套件；套件失败会自动重试一次并标注）
 npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物）
 ```
 
@@ -231,7 +231,7 @@ npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物
 
 | 文档 | 内容 |
 | --- | --- |
-| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（49 套件 / 2038 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
+| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（50 套件 / 2068 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层图、模块职责、关键数据流、身份契约、已知边界 |
 | [USAGE.md](docs/USAGE.md) | 连接模式细节、权限与指令表、表情包图库、排错手册 |
 | [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.14.2 的完整演进 |

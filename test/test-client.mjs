@@ -710,7 +710,8 @@ try {
   const schemaLeaves = [];
   walkSchema(ConfigSchema, [], schemaLeaves);
   // 有意不暴露：非 volatile（改它们会整体重挂插件）或纯内部路径
-  const NOT_EXPOSED = new Set(['adapterPath', 'nodePath', 'reply.firstTurnHint', 'restart.baseMs', 'restart.maxMs']);
+  // acid-uds 的 sock/reconnectMs 是直连自家协议端的高级配置，改文件才生效，不进设置页。
+  const NOT_EXPOSED = new Set(['adapterPath', 'nodePath', 'reply.firstTurnHint', 'restart.baseMs', 'restart.maxMs', 'protocols.acidUds.sock', 'protocols.acidUds.reconnectMs']);
   // virtual: true 的字段是「纯界面卡片」（例如扫码绑定），不对应 schema 里的配置项，
   // 不参与「有没有拼错路径」的比对。字段来源改为组装后的模板。
   const exposedPaths = new Set(settingsModule.SETTINGS_FIELDS

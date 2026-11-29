@@ -241,7 +241,8 @@ server.close();
 try { rmSync(dir, { recursive: true, force: true }); } catch {}
 
 const passed = results.filter((r) => r.ok).length;
-console.log('\nacid-uds adapter: ' + passed + '/' + results.length + ' passed');
+// run-all 认这几种自报格式：N 通过 / M 失败、N / M 项通过、N / M checks passed
+console.log('\nacid-uds adapter: ' + passed + ' / ' + results.length + ' checks passed');
 if (failures > 0) {
   console.log('stderr:', stderrText.slice(0, 500));
   process.exit(1);

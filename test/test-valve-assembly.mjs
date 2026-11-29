@@ -146,9 +146,9 @@ await check('组装后工具阀能拿到 gate 对象（安全阀在它之前成�
 });
 
 console.log('\n6. 传输层注册表');
-await check('五种协议都有适配器路径', () => {
+await check('六种协议都有适配器路径', () => {
   const list = supportedProtocols();
-  assert.deepEqual(list.sort(), ['milky', 'onebot11', 'onebot12', 'qq-official', 'satori']);
+  assert.deepEqual(list.sort(), ['acid-uds', 'milky', 'onebot11', 'onebot12', 'qq-official', 'satori']);
   for (const protocol of list) {
     const path = resolveAdapterPath(protocol);
     assert.ok(path.endsWith('.mjs'), protocol + ' -> ' + path);

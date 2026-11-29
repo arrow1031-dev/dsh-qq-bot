@@ -44,6 +44,7 @@ const SUITE_TIMEOUT_MS = 180000;
  */
 const SUITE_BASELINE = Object.freeze({
   'test-action-priority.mjs': 10,
+  'test-adapter-acid-uds.mjs': 30,
   'test-adapter-milky.mjs': 83,
   'test-adapter-onebot12.mjs': 30,
   'test-adapter-qq-official.mjs': 109,
