@@ -149,6 +149,7 @@ dsh --profile web --dump-config
 | `satori` | Koishi（Satori 服务端） | WS `/v1/events` + HTTP RPC | 消息体是类 XHTML 元素串 |
 | `milky` | 任意实现 Milky 规范的协议端 | `/event` WS + `/api` HTTP | **已实测**（真实账号 + Milky 1.3 协议端：@ 触发、收群消息、发文本与引用回复）；无 echo，消息 id 是 `message_seq` |
 | `qq-official` | QQ 开放平台机器人 | Webhook 或 WS 网关 | AppID/AppSecret 鉴权；无群管理动作 |
+| `acid-uds` | acidify 系协议端（acidHost） | 直连 Unix socket（4 字节长度 + JSON） | 协议端在 UDS 上已是 OneBot 语义，省掉独立转换进程与一次 WS 序列化；私聊 `group_id` 恒为 null |
 
 **能力边界**：`qq-official` 没有踢人/禁言/改名片这类动作（`qqgroup` 会明确回「不支持」）；`onebot12` 的图片段只有 `file_id`，
 要做视觉识别建议用 OneBot 11。

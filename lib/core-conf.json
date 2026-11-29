@@ -34,6 +34,10 @@
         "listen": "0.0.0.0:8443",
         "path": "/qqbot",
         "streaming": false
+      },
+      "acidUds": {
+        "sock": "/root/lagrange/run/core.sock",
+        "reconnectMs": 5000
       }
     },
     "group": {
