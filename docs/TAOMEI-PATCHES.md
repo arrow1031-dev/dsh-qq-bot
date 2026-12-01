@@ -45,6 +45,26 @@ dsh 的沙箱审批（`danger-full-access` 那类）默认弹在网页，人不�
 
 安全边界：卡片只发主人私聊；点击者必须与登记 qq 一致；button_data 里 nonce 绑定，旧卡/别人的卡点不动；超时即作废（A 通道按 `cancelled` fail-closed）；**卡发不出去就不接管**，网页弹窗照旧，绝不把审批卡死。
 
+## 4. 设置页：按协议分流（官方 bot 与 OneBot 各显示自己那套）
+
+README 级的开关藏在设置页里，但两者的授权机制根本不同，混着显示会误导：
+
+| 设置页字段 | 出现条件 | 归属 |
+| --- | --- | --- |
+| `reply.officialMarkdown` | 仅 `protocol=qq-official` | 官方原生 markdown |
+| `approval.enabled` / `approval.seconds` | 仅 `protocol=qq-official` | dsh 审批卡 |
+| `flowAuth.qqApproval` / `flowAuth.approvalSeconds` | 仅 `protocol=qq-official` | 按钮卡授权 |
+| `flowAuth.totpSecret` / `grantTtlSeconds` / `maxAttempts` / `lockoutMinutes` / `recoveryHashes` / `recoverySalt` | 仅**非**官方协议 | 动态码（TOTP）授权 |
+
+实现方式就是模板里的 `when` 条件（设置页原生支持，无需改客户端代码）：
+
+```json
+{ "path": ["flowAuth", "qqApproval"], "label": "…", "kind": "bool",
+  "when": { "protocol": "qq-official" } }
+```
+
+`flowAuth.enabled` 保持两种协议都显示（label 沿用上游原文，hint 里说明「官方 → 按钮卡 / 其它 → 动态码」）；`enrolledAt`（绑定二维码）、`gatedTools`、`gateEditCode` 也不按协议隐藏——一个管绑定，一个管名单，都与授权方式无关。
+
 ## 验证
 
 ```bash

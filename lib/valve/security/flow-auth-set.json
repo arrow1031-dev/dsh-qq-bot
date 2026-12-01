@@ -10,7 +10,7 @@
       ],
       "label": "流程授权（子代理 / 队友 / 工作流先要私聊动态码）",
       "kind": "bool",
-      "hint": "开启后这四个工具开跑前，机器人会在主人私聊里发一条授权请求，主人回 /auth 6位动态码才放行；标准 TOTP，配任意认证器 App，插件不内置万能码",
+      "hint": "两种协议用两套授权方式：\n· QQ 官方机器人（qq-official）→ 私聊发「允许一次 / 拒绝」按钮卡 + 倒计时（下面那两项，官方 bot 发不了主动消息让主人回来打动态码，所以不用 TOTP）；\n· OneBot / 其它协议 → 私聊发 6 位动态码，主人回 /auth 验证（标准 TOTP）。",
       "subtab": "flow"
     },
     {
@@ -30,7 +30,12 @@
       "label": "TOTP 密钥（base32）",
       "kind": "password",
       "hint": "在服务器上运行 node lib/valve/security/totp-cli.mjs enroll，把输出的 secret 粘到这里（密钥不经 QQ，避免聊天记录泄露）；只写字段，已设置时留空表示保持不变",
-      "subtab": "flow"
+      "subtab": "flow",
+      "when": {
+        "protocol": {
+          "$ne": "qq-official"
+        }
+      }
     },
     {
       "path": [
@@ -47,7 +52,12 @@
         "mode": "slider"
       },
       "hint": "默认 30 秒（最小 30），一次一用；超时作废——窗口短才叫一次性",
-      "subtab": "flow"
+      "subtab": "flow",
+      "when": {
+        "protocol": {
+          "$ne": "qq-official"
+        }
+      }
     },
     {
       "path": [
@@ -57,7 +67,10 @@
       "label": "流程授权也弹 QQ 按钮卡（不用回动态码）",
       "kind": "bool",
       "subtab": "flow",
-      "hint": "开启后高危工具被拦下时，主人私聊会收到「允许一次 / 拒绝」按钮卡：点允许即签发一次性 grant，模型重试同一工具即放行。仍需先开启「流程授权」。"
+      "hint": "开启后高危工具被拦下时，主人私聊会收到「允许一次 / 拒绝」按钮卡：点允许即签发一次性 grant，模型重试同一工具即放行。仍需先开启「流程授权」。",
+      "when": {
+        "protocol": "qq-official"
+      }
     },
     {
       "path": [
@@ -67,7 +80,10 @@
       "label": "授权按钮卡有效期（秒）",
       "kind": "number",
       "subtab": "flow",
-      "hint": "卡片超时即作废，不签发授权。范围 30–600，默认 90。"
+      "hint": "卡片超时即作废，不签发授权。范围 30–600，默认 90。",
+      "when": {
+        "protocol": "qq-official"
+      }
     },
     {
       "path": [
@@ -83,7 +99,12 @@
         "unit": "次",
         "mode": "slider"
       },
-      "subtab": "flow"
+      "subtab": "flow",
+      "when": {
+        "protocol": {
+          "$ne": "qq-official"
+        }
+      }
     },
     {
       "path": [
@@ -99,7 +120,12 @@
         "unit": "分钟",
         "mode": "slider"
       },
-      "subtab": "flow"
+      "subtab": "flow",
+      "when": {
+        "protocol": {
+          "$ne": "qq-official"
+        }
+      }
     },
     {
       "path": [
@@ -130,7 +156,12 @@
       "label": "恢复码哈希（可选）",
       "kind": "list",
       "hint": "逗号分隔的 scrypt 哈希（hex）；手机丢了又没备份时用一次性恢复码换授权（私聊发 /auth XXXXX-XXXXX）。留空 = 不用恢复码；生成命令见 README「流程授权」一节",
-      "subtab": "flow"
+      "subtab": "flow",
+      "when": {
+        "protocol": {
+          "$ne": "qq-official"
+        }
+      }
     },
     {
       "path": [
@@ -140,7 +171,12 @@
       "label": "恢复码哈希用的盐",
       "kind": "password",
       "hint": "与上面那串哈希配对；只写字段",
-      "subtab": "flow"
+      "subtab": "flow",
+      "when": {
+        "protocol": {
+          "$ne": "qq-official"
+        }
+      }
     }
   ]
 }
