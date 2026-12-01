@@ -1199,6 +1199,17 @@
     },
     {
       "path": [
+        "reply",
+        "officialMarkdown"
+      ],
+      "label": "官方 bot 用原生 markdown 渲染",
+      "kind": "bool",
+      "subtab": "govern",
+      "hint": "只对 QQ 官方协议生效。开启后回复走 msg_type=2 走 markdown，代码块/加粗/列表能真渲染；机器人没开通 markdown 权限时自动回退纯文本，不会丢消息。",
+      "tab": "basic"
+    },
+    {
+      "path": [
         "persona",
         "enabled"
       ],
@@ -1313,6 +1324,28 @@
       "kind": "bool",
       "tab": "advanced",
       "subtab": "flow"
+    },
+    {
+      "path": [
+        "approval",
+        "enabled"
+      ],
+      "label": "把 dsh 审批弹窗转到 QQ 私聊（按钮 + 倒计时）",
+      "kind": "bool",
+      "subtab": "flow",
+      "hint": "开启后，QQ 会话里触发的 dsh 沙箱审批（例如 danger-full-access）会往主人私聊推一张「允许一次 / 拒绝」卡片，不用回网页点；只接管本插件 QQ 会话的审批，网页会话照旧弹在网页。",
+      "tab": "advanced"
+    },
+    {
+      "path": [
+        "approval",
+        "seconds"
+      ],
+      "label": "审批卡有效期（秒）",
+      "kind": "number",
+      "subtab": "flow",
+      "hint": "超时按取消处理（fail-closed，工具不会执行）。范围 30–600，默认 120。",
+      "tab": "advanced"
     }
   ]
 }

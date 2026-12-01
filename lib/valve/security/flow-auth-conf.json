@@ -13,6 +13,8 @@
       "workflow",
       "moli_fetch"
     ],
-    "recoveryHashes": []
+    "recoveryHashes": [],
+    "qqApproval": true,
+    "approvalSeconds": 90
   }
 }

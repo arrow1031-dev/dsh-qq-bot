@@ -64,7 +64,8 @@
       "interimMinGapMs": 2500,
       "bubbleSplit": true,
       "bubbleGapMinMs": 500,
-      "bubbleGapMaxMs": 10000
+      "bubbleGapMaxMs": 10000,
+      "officialMarkdown": true
     },
     "limits": {
       "perMinute": 20,
@@ -131,6 +132,10 @@
       "name": "",
       "text": ""
     },
-    "agentPresetCustom": ""
+    "agentPresetCustom": "",
+    "approval": {
+      "enabled": true,
+      "seconds": 120
+    }
   }
 }
