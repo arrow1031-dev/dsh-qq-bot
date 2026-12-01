@@ -65,6 +65,16 @@ README 级的开关藏在设置页里，但两者的授权机制根本不同，�
 
 `flowAuth.enabled` 保持两种协议都显示（label 沿用上游原文，hint 里说明「官方 → 按钮卡 / 其它 → 动态码」）；`enrolledAt`（绑定二维码）、`gatedTools`、`gateEditCode` 也不按协议隐藏——一个管绑定，一个管名单，都与授权方式无关。
 
+### 界面之外还有一层硬判定（重要）
+
+`when` 只影响渲染；开关残留 true 时也不能外溢到别的协议，所以在代码里再挡一次：
+
+- `officialMarkdownEnabled(config)`：`config.protocol !== 'qq-official'` 直接 false。发送侧（`sendReply`）与提示词侧（`turn-runtime`）共用这一个判定，OneBot 连提示词都不会变。
+- `createQqApproval().protocolIsOfficial()`：卡片两条通道 + `sendCard` 内部共三处判定。非官方协议下 A 通道返回 `null`（`next()` 交回宿主审批界面），B 通道 `offer()` 返回 `{ok:false}`，闸门回落原生 TOTP 文案。
+- 多协议适配器（onebot11/12、satori、milky）完全不认 `msg_type=2` / `keyboard`，真发过去就是「一张点不动的卡 + 审批空等到超时」，所以这层挡板是必须的，不是可选的。
+
+出站帧的 `self_id` 取自适配器内部的 `selfId`（`qq-official.mjs:391`），而 `READY` 会无条件用 `d.user.id` 覆盖它（`:1078-1082`）——所以**把 `selfId` 填成机器人自己的 openid 是无效的**，只有 webhook 模式（没有 READY）才保留该值。
+
 ## 验证
 
 ```bash
