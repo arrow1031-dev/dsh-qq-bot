@@ -16,6 +16,8 @@
  */
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
 import http from 'node:http';
@@ -593,6 +595,55 @@ try {
     check('markdown 也带被动回复 msg_id / 递增 msg_seq', mdSent.body.msg_id === 'ROBOT1.0_inbound_group' && mdSent.body.msg_seq >= 2, JSON.stringify([mdSent.body.msg_id, mdSent.body.msg_seq]));
     const typingSent = await waitFor(() => state.sent.slice(sentMarkMd).find((s) => s.body && s.body.msg_type === 6), 4000, 'typing');
     check('输入中提示用 msg_type=6', typingSent.body.msg_type === 6, JSON.stringify(typingSent.body));
+  }
+
+  console.log('\n8c2. 附件上传（upload_* 动作 / file_type 分流 / markdown + 附件共存）');
+  {
+    const tmp = mkdtempSync(path.join(tmpdir(), 'qq-upload-'));
+    try {
+      const mdPath = path.join(tmp, '报告.md');
+      writeFileSync(mdPath, '# 报告\n正文\n');
+      const pngPath = path.join(tmp, 'shot.png');
+      writeFileSync(pngPath, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0, 0, 0, 0, 0]));
+
+      const uploadMark = state.uploads.length;
+      const sentMark = state.sent.length;
+      webhookAdapter.send({ type: 'action', action: 'upload_private_file', params: { user_id: 'user-openid-1', file: mdPath, name: '报告.md' }, echo: 'u1' });
+      const upRes = await waitFrame(webhookAdapter, 'action_result', 0, (f) => f.echo === 'u1');
+      check('upload_private_file 回 ok', upRes.ok === true, String(upRes.error));
+      const up = state.uploads[uploadMark];
+      check('打到 /v2/users/{openid}/files', up !== undefined && up.path === '/v2/users/user-openid-1/files', String(up && up.path));
+      check('.md 按普通文件上传（file_type=4 + file_name）', up !== undefined && up.body.file_type === 4 && up.body.file_name === '报告.md', JSON.stringify(up && up.body && { t: up.body.file_type, n: up.body.file_name }));
+      check('正文以 base64 的 file_data 传', up !== undefined && typeof up.body.file_data === 'string' && Buffer.from(up.body.file_data, 'base64').toString('utf8').includes('报告'));
+      const fileMsg = state.sent[sentMark];
+      check('上传后按 msg_type=7 投递', fileMsg !== undefined && fileMsg.body.msg_type === 7 && fileMsg.body.media !== undefined, JSON.stringify(fileMsg && fileMsg.body));
+
+      const groupMark = state.uploads.length;
+      webhookAdapter.send({ type: 'action', action: 'upload_group_file', params: { group_id: 'group-openid-1', file: pngPath }, echo: 'u2' });
+      const upGroup = await waitFrame(webhookAdapter, 'action_result', 0, (f) => f.echo === 'u2');
+      check('upload_group_file 回 ok', upGroup.ok === true, String(upGroup.error));
+      const up2 = state.uploads[groupMark];
+      check('打到 /v2/groups/{openid}/files 且 png 走 file_type=1', up2 !== undefined && up2.path === '/v2/groups/group-openid-1/files' && up2.body.file_type === 1, JSON.stringify(up2 && up2.body && { p: up2.path, t: up2.body.file_type }));
+
+      // markdown + 附件共存：以前 markdown 发完就 return，附件被静默吞掉
+      const mdMark = state.uploads.length;
+      const mdSentMark = state.sent.length;
+      webhookAdapter.send({
+        type: 'send', message_type: 'group', target_id: 'group-openid-1',
+        markdown: '**摘要**', reply_to: 'ROBOT1.0_inbound_group',
+        message: [{ type: 'file', data: { file: mdPath, name: '报告.md' } }],
+        echo: 'e-mf',
+      });
+      const mfRes = await waitFrame(webhookAdapter, 'send_result', 0, (f) => f.echo === 'e-mf');
+      check('markdown + 附件 send_result ok', mfRes.ok === true, String(mfRes.error));
+      const mfSent = state.sent.slice(mdSentMark);
+      check('正文先按 msg_type=2 发出', mfSent.some((s) => s.body.msg_type === 2), JSON.stringify(mfSent.map((s) => s.body.msg_type)));
+      check('附件随后真的上传了（不再被吞）', state.uploads.length === mdMark + 1, String(state.uploads.length - mdMark));
+      check('附件按 msg_type=7 投递', mfSent.some((s) => s.body.msg_type === 7), JSON.stringify(mfSent.map((s) => s.body.msg_type)));
+      check('正文没有重复再发一条纯文本', mfSent.some((s) => s.body.msg_type === 0) === false);
+    } finally {
+      rmSync(tmp, { recursive: true, force: true });
+    }
   }
 
   console.log('\n8d. 按钮点击（INTERACTION_CREATE）→ message 帧');
