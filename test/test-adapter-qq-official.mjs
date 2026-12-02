@@ -168,6 +168,12 @@ async function startMockQQ() {
         body,
         auth,
       });
+      // 模拟「机器人没开通 markdown 消息权限」：带这个标记的 markdown 一律 403。
+      if (body !== null && typeof body === 'object' && body.msg_type === 2
+        && typeof body.markdown?.content === 'string' && body.markdown.content.includes('<NO_MD_PERM>')) {
+        json(403, { code: 403, message: 'markdown message not allowed' });
+        return;
+      }
       json(200, {
         id: 'ROBOT1.0_SENT_' + String(state.sentCounter),
         timestamp: new Date().toISOString(),
@@ -463,6 +469,8 @@ try {
   check('sender 昵称/群角色来自平台字段', groupFrame.sender && groupFrame.sender.nickname === '小明' && groupFrame.sender.role === 'member', JSON.stringify(groupFrame.sender));
   check('time 由 RFC3339 转成秒', groupFrame.time === Math.floor(Date.parse('2026-10-25T10:00:00+08:00') / 1000), String(groupFrame.time));
   check('没有引用时 reply_to 为 null', groupFrame.reply_to === null, String(groupFrame.reply_to));
+  check('GROUP_AT_MESSAGE_CREATE 语义即被 @ → mentions 含 self_id（requireAt 不再恒假）',
+    Array.isArray(groupFrame.mentions) && groupFrame.mentions.includes('self-openid-9'), JSON.stringify(groupFrame.mentions));
 
   console.log('\n3b. 重放防护（#22）：事件 id 去重 + 时间戳新鲜度');
   const replayEvent = JSON.parse(JSON.stringify(groupMessageEvent));
@@ -602,6 +610,28 @@ try {
     check('按钮点击翻译成 message（带按钮 data 文本）', interFrame.text === '/help', String(interFrame.text));
     check('按钮点击保留群与用户身份', interFrame.group_id === 'group-openid-1' && interFrame.user_id === 'user-openid-1', JSON.stringify([interFrame.group_id, interFrame.user_id]));
     check('交互事件仍回 notice（原有行为不丢）', webhookAdapter.frames.some((f) => f.type === 'notice' && f.notice_type === 'interaction'));
+    check('按钮帧补上 self_id（requireAt=true 时点击不再被丢弃）',
+      Array.isArray(interFrame.mentions) && interFrame.mentions.includes('self-openid-9'), JSON.stringify(interFrame.mentions));
+    check('按钮帧带 button_data 与 clicker_id（授权卡靠它认 nonce 和点击者）',
+      interFrame.button_data === '/help' && interFrame.clicker_id === 'user-openid-1',
+      JSON.stringify([interFrame.button_data, interFrame.clicker_id]));
+  }
+
+  console.log('\n8d2. markdown 发送失败 → 回退纯文本重发（不丢回复）');
+  {
+    const mark = state.sent.length;
+    webhookAdapter.send({
+      type: 'send', message_type: 'private', target_id: 'user-openid-1',
+      markdown: '**标题** <NO_MD_PERM>', markdown_fallback_text: '标题（纯文本）', echo: 'e-fb',
+    });
+    const fbResult = await waitFrame(webhookAdapter, 'send_result', 0, (f) => f.echo === 'e-fb');
+    check('回退重发后 send_result ok', fbResult.ok === true, String(fbResult.error));
+    const attempts = state.sent.slice(mark);
+    check('先试 msg_type=2', attempts[0] !== undefined && attempts[0].body.msg_type === 2, JSON.stringify(attempts[0] && attempts[0].body));
+    check('失败后回退 msg_type=0 且正文取 markdown_fallback_text',
+      attempts[1] !== undefined && attempts[1].body.msg_type === 0 && String(attempts[1].body.content).includes('纯文本'),
+      JSON.stringify(attempts[1] && attempts[1].body));
+    check('只回退一次（不重复刷屏）', attempts.length === 2, String(attempts.length));
   }
 
   console.log('\n8e. 流式消息（C2C stream_messages）');
