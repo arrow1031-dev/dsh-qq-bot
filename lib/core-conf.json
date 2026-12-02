@@ -142,7 +142,8 @@
       "enabled": true,
       "restrictPaths": true,
       "extraRoots": [],
-      "maxBytes": 20971520
+      "maxBytes": 20971520,
+      "askOutsideWhitelist": true
     }
   }
 }
