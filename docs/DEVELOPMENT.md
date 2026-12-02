@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（50 个套件 / 2068 项）
+## 2. 测试（51 个套件 / 2132 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -64,7 +64,7 @@ npm test                   # 同上
 | `test-adapter-onebot12.mjs` | 30 | OneBot 12 适配器 |
 | `test-adapter-satori.mjs` | 70 | Satori 适配器 |
 | `test-adapter-milky.mjs` | 83 | Milky 适配器（含 WebHook 默认准入与读体上限） |
-| `test-adapter-qq-official.mjs` | 109 | QQ 官方适配器（含回调重放防护） |
+| `test-adapter-qq-official.mjs` | 116 | QQ 官方适配器（含回调重放防护、@ 判定、按钮帧、markdown 回退） |
 | `test-plugin.mjs` | 172 | Host 半边：假 ctx + 真适配器 + 真 `lib/index.js`（入口薄壳 → `lib/gateway/plugin.js`），含 Config 契约、热更新、10 个工具、适配器重启、默认准入 fail-closed、入站限制、点名判定（按段而非字符串）、群白名单次序，以及设置页模板路由（200 / 405 / 只回模板不回配置 / 注销）与路由鉴权闸门（未登录 401 / 跨站 401 / 服务缺失降级放行）（解析不到 `@deepseek-ai/dsh-tools` 的裸克隆里为 146 项，另有 6 次 `[SKIP]`（那 6 次守着 26 条断言，所以 `run-all` 用单独一套基线 `SUITE_BASELINE_SKIPPED`）） |
 | `test-client.mjs` | 163 | 客户端设置页：模拟模块加载器 + 最小 React 渲染 + 四档标签（字段来自服务端模板）+ 只写密钥护栏 + 纯数字名单校验 + 一键还原默认 + 两段式 provider/model 配对与未知值保留 |
 | `test-admin.mjs` | 40 | 权限 · 群管理 · 访客工具闸 |
@@ -89,6 +89,7 @@ npm test                   # 同上
 | `test-flow-commands.mjs` | 49 | `/auth` 与 `/flow` 解析（含不可见字符与控制符） |
 | `test-flow-gate.mjs` | 16 | 流程授权闸门 |
 | `test-flow-wiring.mjs` | 23 | 闸门接线：一次调用只吃一个授权 / 关着原样放行 / moli_fetch 进 gatedTools 后「没码被拦、拿码放行」 |
+| `test-qq-approval.mjs` | 57 | QQ 审批卡：协议硬挡、原生 markdown 判定、两条授权通道（允许/拒绝/超时/abort/卡片顶替）与设置页分流 |
 | `test-flow-resume.mjs` | 39 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示的注册契约（人格 / 风格 / 图片三段各自的段名与 order、只注册一次、留空不注入、无服务静默跳过、失败不外抛） |
 | `test-session-archive.mjs` | 57 | 会话归档召回 / 删除后重建：两种删除器的终态、派生 id 确定性、连续消息只重建一次 |
 | `test-tool-output.mjs` | 8 | 工具返回值清理：递归删除 undefined，避免宿主 lossless JSON 判 invalid |
@@ -204,6 +205,7 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
       bubbleSplit: true   # 按空行把回复拆成 2–3 个气泡（代码块/表格/列表/标题/引用块不拆）
       bubbleGapMinMs: 500   # 气泡之间最短延迟
       bubbleGapMaxMs: 10000   # 气泡之间最长延迟；每段之间在这个区间里随机取
+      officialMarkdown: true   # 官方协议下用 msg_type=2 发 markdown（只对 qq-official 生效；发送失败自动回退纯文本）
       stylePrompt: "…"   # 输出风格提示：挂成 agent 级系统提示（每轮生效，只影响本插件的 QQ 会话）；留空即不注入
       imageHint: "…"   # 图片提示：同上，随图片一起给出「怎么认图」的要求；留空即不注入
     limits:
@@ -241,10 +243,15 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
       allowGuest: true          # 允许访客（群聊 / 别人的私聊）触发渲染；关掉后只有拥有者私聊可用，访客退回普通抓取
       rateLimitPerMin: 5        # 每个会话每分钟最多渲染几次（0 = 不限；普通抓取不受限）
       maxConcurrentRenders: 2   # 全局同时最多几个渲染在跑（跨会话，0 = 不限；超出的直接返回忙，不排队）
+    approval:
+      enabled: true   # 把 dsh 的审批弹窗转成 QQ 私聊按钮卡（只对 qq-official 生效；关掉 = 只在网页弹）
+      seconds: 120   # 审批卡有效期（30–600 秒），超时按取消处理（fail-closed）
     flowAuth:
       enabled: false   # 流程授权总开关（子代理/队友/工作流需私聊动态码）
       totpSecret: ''   # base32；node lib/valve/security/totp-cli.mjs enroll 生成后粘过来（不经 QQ）
       enrolledAt: 0   # 0 = 未确认绑定；>0 后设置页不再展示二维码
+      qqApproval: true   # 官方协议：流程授权也走「允许一次 / 拒绝」按钮卡（不用动态码）
+      approvalSeconds: 90   # 授权卡有效期（30–600 秒），超时作废、不签授权
       grantTtlSeconds: 30
       maxAttempts: 5
       lockoutMinutes: 15
@@ -510,6 +517,7 @@ HTTP：`GET /dsh-qq-bot/sticker` 读状态、`POST /dsh-qq-bot/sticker/rebuild`�
 - 密钥导入**不走 QQ**：设置页「高级 → 流程授权 → 绑定二维码」就地生成 base32 密钥并画二维码，认证器扫码绑定；也可以用 `node lib/valve/security/totp-cli.mjs enroll` 在服务器上生成后粘贴。密钥只存 seed，不写日志。
 - 授权窗口 `grantTtlSeconds`（默认 30 秒，最小 30）内 **1 次有效**，用掉即弃；连续错 `maxAttempts` 次锁 `lockoutMinutes` 分钟。
 - 这一轮跑完把会话工作区里**本轮新增/改动**的文件打包回传（`flow.deliver`：`private` / `group:<群号>` / `none`），数量与体积受 `flow.maxFiles` / `flow.maxBytes` 限制；产物上传依赖协议端支持 `upload_private_file` / `upload_group_file`。
+- **官方协议（`qq-official`）**：不走 TOTP 那两步，改成 `flowAuth.qqApproval` 的私聊按钮卡 —— 点「允许一次」即签一次性 grant（`approvalSeconds` 内有效），模型重试同一工具放行。dsh 自己的审批同理走 `approval.enabled` 的审批卡；两条通道的边界见 `docs/SECURITY.md`。
 - **手机丢了**：`node lib/valve/security/totp-cli.mjs recovery` 打印盐、8 条一次性恢复码与哈希；把哈希与盐填进设置页，明文抄纸上。之后私聊发 `/auth XXXXX-XXXXX`（字母+数字，靠格式与 6 位动态码区分）。
 
 `/flow` 指令（只认拥有者私聊）：

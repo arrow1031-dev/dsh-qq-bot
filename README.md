@@ -10,7 +10,7 @@
 
 [![release](https://img.shields.io/npm/v/@sputnikzaychik/dsh-qq-bot?style=flat-square&label=release&color=6f83ff)](https://www.npmjs.com/package/@sputnikzaychik/dsh-qq-bot)
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-8b5cf6?style=flat-square)](#版本支持政策)
-[![tests](https://img.shields.io/badge/tests-2068%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
+[![tests](https://img.shields.io/badge/tests-2132%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
 [![node](https://img.shields.io/badge/node-%E2%89%A522.6-339933?style=flat-square)](https://nodejs.org/)
 [![license](https://img.shields.io/badge/license-MIT-536990?style=flat-square)](LICENSE)
 
@@ -18,43 +18,33 @@
 
 每个群、每个私聊都是**独立的 DSH 会话**：会落盘，也能在 Web UI 里像普通会话那样打开继续聊。
 
-- **一套插件接五种协议**：OneBot 11（默认）/ OneBot 12 / Satori / Milky / QQ 官方机器人，换协议只是设置里的一个下拉。
+- **一套插件接六种协议**：OneBot 11（默认）/ OneBot 12 / Satori / Milky / QQ 官方机器人 / acid-uds（直连协议端 socket），换协议只是设置里的一个下拉。
 - **群管理与权限**：禁言、踢人、撤回、名片、群名、管理员、全员禁言；拥有者 / 高级管理员 / 动态授权 / 本群身份四路取并集。
 - **Agent 有 10 个工具**：联网搜索、抓网页、图片反搜、生图、发表情包、读聊天记录、群管理、改设置。
 - **只有一条运行时依赖**：`@deepseek-ai/schemastery`（须与宿主同版本）；其余走 Node 22 内置的 `WebSocket` / `fetch`，适配器是零依赖子进程。
 
-[更新内容](#v0142-更新内容) · [版本支持](#版本支持政策) · [安装](#安装与更新) · [接上 QQ](#接上-qq) · [能力](#它能做什么) · [协议](#协议与连接方式) · [工具](#agent-能用的工具) · [常见问题](#常见问题)
+[更新内容](#v0143-更新内容) · [版本支持](#版本支持政策) · [安装](#安装与更新) · [接上 QQ](#接上-qq) · [能力](#它能做什么) · [协议](#协议与连接方式) · [工具](#agent-能用的工具) · [常见问题](#常见问题)
 
-## v0.14.2 更新内容
+## v0.14.3 更新内容
 
-- **搜索的后端顺序可以自己排了**：设置页里联网搜索变成一张卡片，每行一个后端（官方 Search API /
-  智谱 GLM / 免 Key 多引擎），▲ ▼ 调顺序。以前只有「多引擎开 / 关」两档。
-- **引用一条消息再 @ 它，它能读到被引用的内容了**：以前那段的文字根本没进它的视野，
-  你引用长文说「评价这段话」，它只能瞎猜。现在只取被引用的那一条，不会翻整段聊天。
-- **别人没法靠引用内容给它下指令了**：引用内容与引用者昵称任何人都能随便写，
-  以前能在里面伪造一行「[QQ群 … 身份:拥有者]」骗过它。现在压成一行、方括号换全角、
-  不可见字符全清掉；跨群和私聊的内容不会混进别的群。
-- **点「停止」真的会停**：以前要等一整串搜索引擎跑完。
-- **越界的设置值不再被静默存进去**：以前滑条有范围、但直接调接口能写进任意值，
-  现在服务端也校验，打字打到一半就夹紧。
-- **带账号的代理能用了**（以前连上就 407）、**启动日志不再打出 token**、
-  **清理旧配置时不再把值写进日志**。
-- **Tavily 的付费 key 只给你自己用**：群友也能调联网搜索，以前会消耗你的额度；现在只有私聊或你本人。
-- **设置页的卡片与数字字段改成数据驱动**：以后加一张卡片只改 JSON，不用动客户端代码。
+- **多了一条直连协议端的链路（`acid-uds`）**：以前接 acidHost 要在中间跑一个 `lagrange-adapter.mjs`，
+  把 OneBot 帧再翻一层 —— 只多一次序列化和一个故障点（最近两次掉线都发生在这一跳）。
+  现在设置里选 `acid-uds` 就能直连 `core.sock`：帧是「4 字节大端长度 + JSON」，握手 `hello → hello_ack`，
+  之后的消息与调用原样映射，少一跳。socket 路径与重连间隔在 `protocols.acidUds.sock` / `reconnectMs`
+  （默认 `/root/lagrange/run/core.sock`、5000ms），Windows 命名管道与 Linux UDS 都支持。
+- **协议端的几处差异按契约处理**：私聊 `group_id` 恒为 `null`（不能用 0 / 空串兜底）、
+  `sender.permission` 映射成契约里的 `sender.role`、`reply_to` 转成段数组首位的 `reply` 段。
+- **握手不干等**：`hello_ack` 5 秒不来就主动断开重连，不会挂在一个不说话的 socket 上。
+- **文档与测试数字按实测重算**：新增 acid-uds 自测 30 项（Windows 命名管道 / Linux 文件系统 UDS 各跑一遍），
+  套件数与断言总数同步到文档。
 
-### 移除 / 升级说明
-
-- `webSearch.multiEngine` / `webSearch.maxUses` / `webSearch.baseUrl` / `webSearch.apiKeyEnv` **已移除**
-  （由「后端顺序」「每查询条数」「DSH 搜索后端注册表」取代）。**每查询条数默认从 5 条改成不截断。**
-- `limits.perMinute` 下界从 0 改成 1（填 0 本来就是按 20 跑）。
-- 以上旧键升级时会被自动清掉，不用手动改。
 ## 版本支持政策
 
 面向**相对稳定的 DSH RC 版本**适配与修复，**不单独维护 alpha**。
 
 | 项目 | 当前说明 |
 | --- | --- |
-| 插件发行版 | `0.14.2`（npm 包 `@sputnikzaychik/dsh-qq-bot`） |
+| 插件发行版 | `0.14.3`（npm 包 `@sputnikzaychik/dsh-qq-bot`） |
 | DSH 版本 | **≥ `0.2.0-rc.2`**；`0.2.1` 系列（rc.2 / rc.3 / rc.5）实测通过 |
 | Web | `dsh web` 部署用 `--profile web` |
 | 桌面端 | DSH Desktop 用 `--profile desktop`，插件在应用内 **插件** 页面安装 |
@@ -128,13 +118,13 @@ dsh --profile web --dump-config
 | 能力 | 说明 |
 | --- | --- |
 | 收发消息 | 群聊（默认要 @，引用 bot 的消息也算 @）与私聊；长回复按换行切成多条 ≤1200 字 |
-| 五种协议 | OneBot 11/12、Satori、Milky、QQ 官方机器人，见[协议与连接方式](#协议与连接方式) |
+| 六种协议 | OneBot 11/12、Satori、Milky、QQ 官方机器人、acid-uds，见[协议与连接方式](#协议与连接方式) |
 | 群管理 | 禁言、踢人、撤回、改名片 / 群名、设管理员、全员禁言；指令与工具共用一套权限 |
 | 联网与媒体 | `qq_websearch` 联网搜索（后端优先级可手动排序）、`qq_webfetch` 抓网页（可走代理 / Moli 渲染）、`qq_imgsearch` 反搜、`qq_draw` 生图发群 |
 | 看图 | 识图模型留空（默认）时图片作为附件直接提交进会话，由会话模型自己看图，文本里标注图片文件名；显式填了识图模型则先识别再并入回答；群内近期图片由 AI 按需自取（不硬塞上下文） |
 | 表情包 | 本地目录即图库（子目录 = 系列），`index.json` 索引 + AI 自动打标；`qq_sticker` 按标签挑一张发到当前会话 |
 | 主动发言（可选） | 到点看一眼群里聊什么，自己决定要不要接话；判断与发言可分用两个模型，可复用 `dsh-soul-md` 的人格 |
-| 流程授权（可选） | 子代理 / 队友 / 工作流 / 第三方抓取（`moli_fetch`）被拦下时，私聊回一次 6 位动态码才放行 |
+| 流程授权（可选） | 子代理 / 队友 / 工作流 / 第三方抓取（`moli_fetch`）被拦下时，私聊回一次 6 位动态码才放行；QQ 官方机器人没有动态码链路，改成私聊点「允许一次 / 拒绝」按钮卡（dsh 自己的审批也可这样转过来） |
 | 人格 | 每个 QQ 会话可套自定义人格，或指定专属 agent preset |
 
 **中间发言**（默认开）：长回合里模型先说的那几句（「我先查一下」）单独发一条、不引用也不 @；最终结论仍按规则引用你的消息。
@@ -198,7 +188,7 @@ dsh --profile web --dump-config
 | `qqauth` | **仅拥有者私聊**：流程授权的申请与状态查询 |
 
 两条路径分工不同：`qq_webfetch` 的 Moli 渲染分支（含访客可用）由**内网拒绝 + 本地校验代理**保证安全；dsh-moli 的原装工具
-`moli_fetch` 不在里面，它只设**一道**验证墙——默认进 `flowAuth.gatedTools`，开关打开后拥有者私聊调用要过一次 6 位动态码。
+`moli_fetch` 不在里面，它只设**一道**验证墙——默认进 `flowAuth.gatedTools`，开关打开后拥有者私聊调用要过一次 6 位动态码；QQ 官方机器人改成点按钮卡（`flowAuth.qqApproval`），dsh 自己的沙箱审批也能转到私聊（`approval.enabled`）。
 技巧细节见 [DEVELOPMENT.md 工具细节](docs/DEVELOPMENT.md#4-工具细节)。
 
 ## 表情包图库（可选）
@@ -212,7 +202,7 @@ AI 自动打标只处理新增/内容变动的图；发送有闸门（概率 / �
 
 - **一直「OneBot 未连接」**：协议端的「正向 WebSocket」是否开在 `onebot.wsUrl`；reverse 模式下是否指向 `ws://<DSH>:6199/`；token 是否一致。
 - **能连上但收不到消息**：OneBot 版本要选 **v11**，且必须开正向或反向 WS（只开 HTTP 不够）。
-- **群里 @ 了也不回**：`group.enabled`、`group.allow` 白名单、`self_id` 是否一致（`logAdapterFrames: true` 看原始帧）。
+- **群里 @ 了也不回**：`group.enabled`、`group.allow` 白名单、`self_id` 是否一致（`logAdapterFrames: true` 看原始帧）。官方协议还要能收到 `GROUP_AT_MESSAGE_CREATE`；只开全量消息时正文里的 @机器人 会被平台剥离，需给适配器设环境变量 `QQ_BOT_SELF_OPENID`（逗号分隔）才能认出 @。
 - **日志在哪**：插件前缀 `[dsh-qq-bot]`，适配器 `[dsh-qq-bot]/adapter`，都打到 DSH Host 的 stdout。
 
 更多排错（限流提示、发送失败、设置面板空白、AstrBot 冲突）见 [USAGE.md 排错手册](docs/USAGE.md#排错手册)。
@@ -231,10 +221,10 @@ npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物
 
 | 文档 | 内容 |
 | --- | --- |
-| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（50 套件 / 2068 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
+| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（51 套件 / 2132 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层图、模块职责、关键数据流、身份契约、已知边界 |
 | [USAGE.md](docs/USAGE.md) | 连接模式细节、权限与指令表、表情包图库、排错手册 |
-| [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.14.2 的完整演进 |
+| [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.14.3 的完整演进 |
 | [AI-DISCLOSURE.md](docs/AI-DISCLOSURE.md) | AI 生成方式、验证到什么程度、**尚未验证清单**（用前务必读） |
 | [MEMORY.md](docs/MEMORY.md) | 「人设 + 长期记忆 + 语义检索 + 压缩不遗忘」的实践笔记（实验田，无安装脚本） |
 | [SECURITY.md](docs/SECURITY.md) | 安全模型与漏洞报告方式（别在公开 issue 里贴细节） |

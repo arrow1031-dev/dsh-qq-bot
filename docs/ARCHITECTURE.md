@@ -15,10 +15,10 @@ QQ 客户端 / 平台（QQ NT、QQ 开放平台、Discord/飞书…）
    │ 各家原生协议
    ▼
 协议端（不在本仓库，qq-official / acid-uds 例外：适配器直连腾讯 API 2）：OneBot 11 实现端 · OneBot 12 实现端 · Koishi(Satori) · Milky 协议端
-   │ 5 种协议之一：onebot11 / onebot12 / satori / milky / qq-official / acid-uds
+   │ 6 种协议之一：onebot11 / onebot12 / satori / milky / qq-official / acid-uds
    ▼
 lib/transport/            传输层：独立子进程适配器，零 npm 依赖 —— 只懂协议
-   ├─ adapters/*.mjs      五种协议各一个（共用 bridge/ 的 WS/stdio/段工具）
+   ├─ adapters/*.mjs      六种协议各一个（共用 bridge/ 的 WS/stdio/段工具）
    ├─ bridge/             WS 传输 · stdio 帧工具 · 帧契约（CONTRACT.md）
    └─ index.js            协议名 -> 适配器路径的注册表
    │ stdin/stdout，换行分隔 JSON
@@ -314,6 +314,8 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | `gateway/route-auth.js` | **路由鉴权闸门**：插件具名路由在 DSH 鉴权层**之前**被处理（`GET /` 回 401，`GET /dsh-qq-bot/settings` 回 200），所以自己过一遍 `client-connection` 的浏览器 cookie 校验 + Origin/Referer 同源校验；拿不到该服务时降级放行（那种环境里 DSH 自己也没鉴权） | `createRouteGuard` |
 | `gateway/routes-bind.js` | 扫码绑定的两条具名路由：只回状态与脱敏 appId，不碰密钥；`waiting` 期会给登录 URL，必须先过 `guard` | `registerBindRoutes` `BIND_STATE_PATH` `BIND_REFRESH_PATH` |
 | `gateway/commands.js` | `/auth` `/flow` 文本解析、拦截判定、打包输入归一化、帮助文案 | `parseAuthCommand` `parseFlowCommand` `flowInterceptKind` `FLOW_HELP` |
+| `gateway/official-markdown.js` | 官方协议原生 markdown 的判定：只对 `qq-official` 生效，发送侧（`plugin.js`）与提示词侧（`turn-runtime.js`）共用同一个判据；附解除「一律纯文本」约束的提示段 | `officialMarkdownEnabled` `MARKDOWN_STYLE_HINT` |
+| `gateway/qq-approval.js` | QQ 审批卡：dsh 的 `approval/request` 瀑布与流程授权阀共用一条「私聊按钮 + 倒计时」通道；nonce 绑定、只认主人点击、超时 fail-closed、非官方协议不接管 | `createQqApproval` |
 
 ### 2.4 消息组装层 `lib/message/`
 
@@ -460,13 +462,26 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 中间发言（interim）走同一条发送队列：先发一条无引用的短句，本轮结束后的结论才带 `reply_to`，用户不必等整轮跑完才收到第一声。
 
+### 3.7 审批与授权卡（`qq-official`）
+
+| # | 位置 | 做什么 |
+| --- | --- | --- |
+| 1 | `gateway/plugin.js` | 用 `{ global: true, prepend: true }` 挂 `approval/request` 瀑布，抢在宿主默认回答者之前；`entryForAgent` 命不中（网页会话 / 子代理）就 `next()` 交回 |
+| 2 | `gateway/qq-approval.js parkDsh` | 发卡并挂一条 pending，返回 Promise：点击 → `allowed-once` / `rejected`，超时或 abort → `cancelled`；卡发不出去返回 `null`，调用方 `next()` |
+| 3 | `session/manager.js` guard | 流程授权闸拦下后调 `offer()`：同步发卡并改提示文案，模型重试同一工具时闸门再判 |
+| 4 | `transport/adapters/qq-official.mjs` | `INTERACTION_CREATE` 翻成 `sub_type='interaction'` 的 message 帧，带 `button_data` / `clicker_id` 与 `selfId` 点名 |
+| 5 | `gateway/qq-approval.js handleInteraction` | 解 nonce → 校验点击者 → 结掉 pending：A 通道回审批结果，B 通道签一次性 grant（`flowAuth.grantByApproval`） |
+
+两条通道都只对 `qq-official` 成立：按钮卡依赖 `msg_type=2` + `keyboard`，其它适配器不认，
+发过去就是「一张点不动的卡 + 审批空等到超时」。所以设置页的 `when` 之外，代码里还有一层协议硬挡。
+
 ## 4. 设计取舍
 
 | 决策 | 为什么 |
 | --- | --- |
 | 适配器跑独立子进程 | DSH 动态插件沙箱不提供 `fetch`/`WebSocket`；子进程能用完整 `node:*`，适配器崩溃也不带垮插件（由 `scheduleRestart` 退避重启） |
 | 零依赖手写 WS | 插件以单文件/包分发，不引 `ws`；`lib/transport/bridge/ws.mjs` 一处实现，五个适配器与测试共用 |
-| 中间表示沿用 OneBot 11 风格段 | 0.9 及以前的插件内核已按它写；新协议只做双向翻译，内核零改动即可接五种协议 |
+| 中间表示沿用 OneBot 11 风格段 | 0.9 及以前的插件内核已按它写；新协议只做双向翻译，内核零改动即可接六种协议 |
 | 段数组优先、`text` 兜底 | 保留 `at`/`image`/`reply` 结构（引用回复、识图、群指令都要）；`text` 只给模型看，图片用 `[图片]` 占位 |
 | 适配器与插件走 stdio 换行 JSON | 跨平台、不占端口、可以单独手跑适配器调试（手打一行 JSON）、`echo` 天然关联请求与响应 |
 | 适配器只回结果不回异常 | 发送/动作失败统一回 `ok:false` + 可读 `error`，插件不感知协议细节 |
@@ -491,7 +506,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | onebot12 | WS + `POST /`（永远 HTTP 200，看 `retcode`）；`Bearer` + `Sec-WebSocket-Protocol` | 段数组（`mention`/`reply`，图片只有 `file_id`） | 段类型少，未映射段降级成 `[暂不支持的消息段]` |
 | satori | **应用连 SDK**（SDK 是服务端，与 OneBot 相反）：`WS /v1/events`（opcode 握手 + 心跳）+ `POST /v1/{resource}.{method}`；`Bearer` + `Satori-Platform`/`Satori-User-ID` | `content` 元素串（如 `hi<at id="1"/>`） | 无群名片/管理员/戳一戳；`channel_id` 靠事件缓存或约定重建；`upload.create`（multipart）未实现 |
 | milky | `WS /event` + `POST /api/:api`；`Bearer` 或 `?access_token=` | 段数组（`mention`/`mention_all`） | 响应没有 `echo`，只能看 `retcode`；临时会话撤回受限 |
-| qq-official / acid-uds | WS 网关或 Webhook 回调（Ed25519 签名）；`QQBot` token 2 小时刷新 | 上行 `content` + `attachments` + `ark` | 无 `at` 段、无 ARK 发送；ID 是 OpenID 不能反查；发图要先换 `file_info`；主动消息强频控 |
+| qq-official / acid-uds | WS 网关或 Webhook 回调（Ed25519 签名）；`QQBot` token 2 小时刷新 | 上行 `content` + `attachments` + `ark`；下发可 `msg_type=2`（markdown + keyboard） | 无 `at` 段、无 ARK 发送；ID 是 OpenID 不能反查；发图要先换 `file_info`；主动消息强频控；「@机器人」在正文里被剥离，只能靠 `GROUP_AT_MESSAGE_CREATE` 或 `QQ_BOT_SELF_OPENID` 认 |
 
 ### 5.2 插件实际消费的帧
 
