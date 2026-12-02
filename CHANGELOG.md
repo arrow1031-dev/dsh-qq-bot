@@ -37,6 +37,16 @@
 
 新东西自己找。用着不对就来提。
 
+- **新增 `acid-uds` 协议**：以前接 acidHost 要在中间跑一个 `lagrange-adapter.mjs`，把 OneBot 帧再翻一层 ——
+  只多一次序列化和一个故障点（最近两次掉线都发生在这一跳）。现在 `protocol: acid-uds` 直连 `core.sock`：
+  帧是「4 字节大端长度 + JSON」，握手 `hello → hello_ack`，之后的消息与调用原样映射，少一跳。
+  配置在 `protocols.acidUds.sock` / `reconnectMs`（默认 `/root/lagrange/run/core.sock`、5000ms），
+  Windows 命名管道与 Linux UDS 都支持。
+- **协议端的几处差异按契约处理**：私聊 `group_id` 恒为 `null`（不能用 0 / 空串兜底）、
+  `sender.permission` 映射成契约里的 `sender.role`、`reply_to` 转成段数组首位的 `reply` 段。
+- **握手不干等**：`hello_ack` 5 秒不来就主动断开重连，不会挂在一个不说话的 socket 上。
+- **测试与文档数字按实测重算**：新增 acid-uds 自测 30 项（Windows 命名管道 / Linux 文件系统 UDS 各跑一遍）。
+
 ## 0.14.2 —— 联网搜索改成「搜索后端优先级」，引用消息可读、设置页改成数据驱动（2026-11-21）
 
 > 这一版三件事：**联网搜索的后端顺序可以手动排**、**群里引用消息时模型能读到被引用的内容**、

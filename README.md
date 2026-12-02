@@ -42,19 +42,6 @@
 - **顺手修掉两处**：markdown 回退以前是死路径（适配器归一化 send 帧时把回退正文丢了），现在真的会回退；
   连续两次审批时旧卡只删表不结算，前一个审批会一直悬着，现在按取消结掉。
 
-## v0.14.3 更新内容
-
-- **多了一条直连协议端的链路（`acid-uds`）**：以前接 acidHost 要在中间跑一个 `lagrange-adapter.mjs`，
-  把 OneBot 帧再翻一层 —— 只多一次序列化和一个故障点（最近两次掉线都发生在这一跳）。
-  现在设置里选 `acid-uds` 就能直连 `core.sock`：帧是「4 字节大端长度 + JSON」，握手 `hello → hello_ack`，
-  之后的消息与调用原样映射，少一跳。socket 路径与重连间隔在 `protocols.acidUds.sock` / `reconnectMs`
-  （默认 `/root/lagrange/run/core.sock`、5000ms），Windows 命名管道与 Linux UDS 都支持。
-- **协议端的几处差异按契约处理**：私聊 `group_id` 恒为 `null`（不能用 0 / 空串兜底）、
-  `sender.permission` 映射成契约里的 `sender.role`、`reply_to` 转成段数组首位的 `reply` 段。
-- **握手不干等**：`hello_ack` 5 秒不来就主动断开重连，不会挂在一个不说话的 socket 上。
-- **文档与测试数字按实测重算**：新增 acid-uds 自测 30 项（Windows 命名管道 / Linux 文件系统 UDS 各跑一遍），
-  套件数与断言总数同步到文档。
-
 ## 版本支持政策
 
 面向**相对稳定的 DSH RC 版本**适配与修复，**不单独维护 alpha**。
