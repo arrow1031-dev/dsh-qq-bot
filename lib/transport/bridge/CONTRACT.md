@@ -53,6 +53,8 @@
 
 `{ type, data }`：text(`text`) / at(`qq`，`all` 为全体) / image(`url` 或 `file`) / reply(`id`) / face / record / video / file / json / xml / forward / poke / mface。
 未知段**降级为 text**，禁止抛错；`summarizeSegments(segments)` 一次产出 `{ text, images, imageUrls, replyTo }`。
+`file` / `video` / `record` 段带 `data.file`（本地路径 / base64）或 `data.url` 时是真附件，可选 `data.name`；
+没有来源字段时仍降级成 `[文件]` / `[视频]` / `[语音]` 占位文本（qq-official 会真的上传并发出）。
 
 ## 3. 入帧（插件 → 适配器）
 
@@ -77,6 +79,9 @@
 动作约定：
 
 - 能映射到本协议 API 就映射；不支持必须回 `ok=false`，`error` 写清「本协议不支持 xxx」，**不得假成功**。现有文案举例：milky `本协议不支持` / satori `该平台不支持` / onebot12 `实现端不支持该动作` / qq-official `QQ 官方 API 不支持`。
+- **文件上传动作**（`upload_group_file` / `upload_private_file` / `upload_file`）：参数 `file`（本地绝对路径或 http(s) URL）、
+  `name`、可选 `file_type`；`ok=true` 时 `data` 要给 `file_info`（适配器随后发 `msg_type=7` 要用）。目前只有
+  `qq-official` 实现，其余协议回 `ok=false`；权限判定在插件侧（只有拥有者能经 `qq_send_file` 调到），适配器不重复判。
 - `ok=true` 时 `data` 要给插件真正读取的字段：`get_group_info`→`group_name`/`group_id`/`member_count`/`max_member_count`；`get_group_member_info`→`role`；`get_group_member_list`→数组（`user_id`/`nickname`/`card`/`role`）；`get_login_info`→`user_id`；`get_msg`→`message`(统一段，图片段带 `data.url`)+`sender.user_id`；`*_msg_history`→`messages`（默认新→旧，`reverseOrder:true` 时升序，插件会再反转）。
 
 ## 4. 传输与鉴权（每个协议一行）

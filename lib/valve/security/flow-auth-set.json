@@ -64,7 +64,7 @@
         "flowAuth",
         "qqApproval"
       ],
-      "label": "流程授权也弹 QQ 按钮卡（不用回动态码）（QQ 官方协议专属配置）",
+      "label": "流程授权也弹 QQ 按钮卡（不用回动态码）",
       "kind": "bool",
       "subtab": "flow",
       "hint": "开启后高危工具被拦下时，主人私聊会收到「允许一次 / 拒绝」按钮卡：点允许即签发一次性 grant，模型重试同一工具即放行。仍需先开启「流程授权」。",
@@ -77,7 +77,7 @@
         "flowAuth",
         "approvalSeconds"
       ],
-      "label": "授权按钮卡有效期（秒）（QQ 官方协议专属配置）",
+      "label": "授权按钮卡有效期（秒）",
       "kind": "number",
       "subtab": "flow",
       "hint": "卡片超时即作废，不签发授权。范围 30–600，默认 90。",
