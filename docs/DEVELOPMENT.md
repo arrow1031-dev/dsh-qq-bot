@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（51 个套件 / 2132 项）
+## 2. 测试（52 个套件 / 2186 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -64,7 +64,7 @@ npm test                   # 同上
 | `test-adapter-onebot12.mjs` | 30 | OneBot 12 适配器 |
 | `test-adapter-satori.mjs` | 70 | Satori 适配器 |
 | `test-adapter-milky.mjs` | 83 | Milky 适配器（含 WebHook 默认准入与读体上限） |
-| `test-adapter-qq-official.mjs` | 116 | QQ 官方适配器（含回调重放防护、@ 判定、按钮帧、markdown 回退） |
+| `test-adapter-qq-official.mjs` | 128 | QQ 官方适配器（含回调重放防护、@ 判定、按钮帧、markdown 回退、附件上传与 file_type 分流） |
 | `test-plugin.mjs` | 172 | Host 半边：假 ctx + 真适配器 + 真 `lib/index.js`（入口薄壳 → `lib/gateway/plugin.js`），含 Config 契约、热更新、10 个工具、适配器重启、默认准入 fail-closed、入站限制、点名判定（按段而非字符串）、群白名单次序，以及设置页模板路由（200 / 405 / 只回模板不回配置 / 注销）与路由鉴权闸门（未登录 401 / 跨站 401 / 服务缺失降级放行）（解析不到 `@deepseek-ai/dsh-tools` 的裸克隆里为 146 项，另有 6 次 `[SKIP]`（那 6 次守着 26 条断言，所以 `run-all` 用单独一套基线 `SUITE_BASELINE_SKIPPED`）） |
 | `test-client.mjs` | 163 | 客户端设置页：模拟模块加载器 + 最小 React 渲染 + 四档标签（字段来自服务端模板）+ 只写密钥护栏 + 纯数字名单校验 + 一键还原默认 + 两段式 provider/model 配对与未知值保留 |
 | `test-admin.mjs` | 40 | 权限 · 群管理 · 访客工具闸 |
@@ -90,6 +90,7 @@ npm test                   # 同上
 | `test-flow-gate.mjs` | 16 | 流程授权闸门 |
 | `test-flow-wiring.mjs` | 23 | 闸门接线：一次调用只吃一个授权 / 关着原样放行 / moli_fetch 进 gatedTools 后「没码被拦、拿码放行」 |
 | `test-qq-approval.mjs` | 57 | QQ 审批卡：协议硬挡、原生 markdown 判定、两条授权通道（允许/拒绝/超时/abort/卡片顶替）与设置页分流 |
+| `test-qq-send-file.mjs` | 42 | 文件发送判定层：默认目标（群里也私发）、路径白名单与软链、内容闸策略（魔数/大小）、卡片清洗、脱敏副本回归 |
 | `test-flow-resume.mjs` | 39 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示的注册契约（人格 / 风格 / 图片三段各自的段名与 order、只注册一次、留空不注入、无服务静默跳过、失败不外抛） |
 | `test-session-archive.mjs` | 57 | 会话归档召回 / 删除后重建：两种删除器的终态、派生 id 确定性、连续消息只重建一次 |
 | `test-tool-output.mjs` | 8 | 工具返回值清理：递归删除 undefined，避免宿主 lossless JSON 判 invalid |
@@ -181,6 +182,7 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
         appSecret: ''
         botSecret: ''
         selfId: ''            # 机器人自己的 QQ 号；留空则退化成「正文里有 @ 就响应」
+        selfOpenId: ''        # 机器人自己的 openid（全量消息的 @ 判定用，逗号分隔可填多个）
         listen: "0.0.0.0:8443"
         path: "/qqbot"
         streaming: false      # 官方 v2 私聊流式（只在该协议支持时生效）
@@ -246,6 +248,14 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
     approval:
       enabled: true   # 把 dsh 的审批弹窗转成 QQ 私聊按钮卡（只对 qq-official 生效；关掉 = 只在网页弹）
       seconds: 120   # 审批卡有效期（30–600 秒），超时按取消处理（fail-closed）
+    sendFile:
+      enabled: true                # 启用 qq_send_file（只对 qq-official 生效，仅拥有者可用）
+      restrictPaths: true          # 只允许会话工作区 + extraRoots；关掉 = 允许发全盘
+      extraRoots: []               # 额外允许发送的目录（绝对路径）
+      maxBytes: 20971520           # 单文件上限（官方 /files 直传上限 20MB）
+      askOutsideWhitelist: true    # 白名单外发审批卡；false = 一律拒绝
+      scanSecrets: true            # 内容像凭证/私钥/卡密 → 即使在工作区内也要审批
+      maskedFallbackOnReject: true # 拒绝后改发脱敏副本到主人私聊（原文不发）
     flowAuth:
       enabled: false   # 流程授权总开关（子代理/队友/工作流需私聊动态码）
       totpSecret: ''   # base32；node lib/valve/security/totp-cli.mjs enroll 生成后粘过来（不经 QQ）
@@ -368,7 +378,7 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
 <a id="工具细节"></a>
 ## 4. 工具细节
 
-插件注册 10 个工具，访客只能看到 `auth.guestToolAllow` 里的。工具之间共用同一套权限判定（见 README「权限与指令」）。
+插件注册 11 个工具，访客只能看到 `auth.guestToolAllow` 里的。工具之间共用同一套权限判定（见 README「权限与指令」）。
 
 工具描述是**零成本引导位**：`description` 每轮请求都会随 schema 下发，所以「什么时候该主动用」直接写在描述里
 （`qq_sticker` 是最早这么写的一个：合适就主动挑一张发出去）。这样不用往会话提示词里塞东西，也不会因为
@@ -471,6 +481,17 @@ HTTP：`GET /dsh-qq-bot/sticker` 读状态、`POST /dsh-qq-bot/sticker/rebuild`�
 ### qqauth
 
 只在拥有者私聊可用（`flowAuth.enabled` 关着时直接拒绝）：`{action:'request', purpose?}` 申请一次授权、`{action:'status'}` 看开关 / 绑定状态 / 待授权与未用授权（不打印密钥）。
+
+### qq_send_file
+
+**仅 QQ 官方协议 + 仅拥有者**。`{file_path, target?, name?}` 把服务器上的文件发到 QQ：
+图片走图片通道，其余走 `upload_group_file` / `upload_private_file`（`/files` 换 `file_info` +
+`msg_type=7`）。默认目标是**拥有者私聊**（群里要的也不落群）；显式 `target: group:<id>` 才往群发。
+
+四道闸：协议（非官方不注册 + 运行时再判）、拥有者、路径（会话 cwd + `sendFile.extraRoots`，
+realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡密；媒体按魔数放行，超 2MB 的
+非媒体强制审批）。工作区外或内容敏感时走 dsh 的 `approval.request`，官方协议下由审批卡转私聊；
+拒绝/超时/审批服务不可用都不发。判定层在 `tools/send-file.js`，单测见 `test-qq-send-file.mjs`。
 
 ### qqgroup
 

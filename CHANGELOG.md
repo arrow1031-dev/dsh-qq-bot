@@ -1,3 +1,30 @@
+## 未发布 —— 官方协议文件发送（`qq_send_file`）与发送侧权限收口（2026-12-03）
+
+> 只对 `protocol: qq-official` 生效：模型可以把工作区里的方案 / 报告 / 表格 / 截图直接发成 QQ 文件，
+> 聊天里只留一句摘要。四道闸（协议 / 拥有者 / 路径 / 内容）+ 审批卡；群里要的也只私发你本人。
+> OneBot 11/12、Satori、Milky 不注册这个工具、不显示设置项。
+
+- **新工具 `qq_send_file`（用户可感知）**：`{file_path, target?, name?}` 把服务器上的文件发到 QQ。
+  图片走图片通道，其余走官方 `/files` 上传 + `msg_type=7`；单文件上限 `sendFile.maxBytes`（默认 20MB）。
+- **默认只发给拥有者本人（用户可感知）**：群里让它发文件，文件私发到你私聊，群里只留一句摘要；
+  要往群里发必须显式传 `target: group:<id>`。
+- **四道闸**：非官方协议不注册（`execute` 里再判一次）；非拥有者直接拒（连审批都碰不到）；
+  路径只允许会话工作区与 `sendFile.extraRoots`（realpath 后比边界，软链绕不过去）；内容命中
+  token / 密码 / 私钥 / 卡密时即使在工作区内、即使只发私聊也要审批。
+- **内容闸的边界写清楚了**：≤2MB 的非媒体文件读出来扫；媒体按魔数放行；超过 2MB 的非媒体不扫内容，
+  但**强制审批**（大文件不能当绕过口）。拒绝后可选自动发脱敏副本到私聊（`maskedFallbackOnReject`）。
+- **审批卡**：需要审批时走 dsh 的 `approval.request`（官方协议下由审批卡转私聊），卡片带文件名 /
+  字节数 / sha256 前 8 位 / 目标 / 命中规则；文件名会做 markdown 清洗，避免借名字伪造卡片结构。
+- **适配器补齐附件通道**：官方协议以前把 `file` / `video` / `record` 段一律降级成 `[文件]` 占位；
+  现在带路径/URL 时走真实上传，并新增 `upload_group_file` / `upload_private_file` 动作用于流程产物投递。
+  顺带修掉「markdown + 附件」组合下附件被静默吞掉的问题。
+- **`protocols.qqOfficial.selfOpenId`（用户可感知）**：适配器子进程的 env 是替换语义，
+  只在 shell/systemd 里设 `QQ_BOT_SELF_OPENID` 传不进去；现在可以在设置页填（配置优先于环境变量），
+  全量消息模式下「@机器人」才认得出。
+- **设置页**新增 `sendFile.*` 七项（带 `when: protocol = qq-official`），非官方协议下不显示。
+- **升级说明**：新开关都有默认值（`sendFile.enabled=true` / `restrictPaths=true` / `scanSecrets=true` 等），
+  不改配置也能用；OneBot 11/12、Satori、Milky 的行为与 0.14.4 完全一致。
+
 ## 0.14.4 —— 官方协议修好 @ 与按钮互动，补上原生 markdown 和审批按钮卡（2026-12-02）
 
 > 这一批都只在 `protocol: qq-official` 下生效：修好「@ 了不回」「按钮点了没反应」，补上原生 markdown，

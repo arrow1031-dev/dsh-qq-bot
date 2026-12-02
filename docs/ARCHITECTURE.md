@@ -36,7 +36,7 @@ lib/gateway/              网关层：路由与分发 —— 入站帧 → 会�
    │   └─ tool/           工具阀：这个工具要不要卡、这张卡能不能用（名单 / 拦截 / 改闸门要码）
    │
    ├─ lib/message/        消息组装：分条 / 流式 / 中间发言 / 段构造 / 入站去重
-   ├─ lib/tools/          10 个 Agent 工具 + 联网与媒体实现
+   ├─ lib/tools/          11 个 Agent 工具 + 联网与媒体实现
    ├─ lib/session/        会话与路由、模型选择、工作区、主动发言
    ├─ lib/api/            群管理指令、官方 Bot 扫码绑定
    └─ lib/shared/         公共基础设施（HTTP 传输、兼容自检）
@@ -333,7 +333,8 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 | 文件 | 职责 | 关键导出 |
 | --- | --- | --- |
-| `tools/index.js` | 10 个 Agent 工具：`qqbot` `qqconfig` `qqgroup` `qq_websearch` `qq_webfetch` `qq_imgsearch` `qq_history` `qq_draw` `qq_sticker` `qqauth` | `createTools` → `registerTools` |
+| `tools/index.js` | 11 个 Agent 工具：`qqbot` `qqconfig` `qqgroup` `qq_websearch` `qq_webfetch` `qq_imgsearch` `qq_history` `qq_draw` `qq_sticker` `qqauth` `qq_send_file` | `createTools` → `registerTools` |
+| `tools/send-file.js` | 文件发送的判定层：默认目标（群里要的也只私发拥有者）、允许根与 realpath 边界、内容闸策略（按魔数认媒体、大文件 fail-closed）、审批卡文案清洗；纯函数、可单测 | `checkFilePath` `contentScanPlan` `resolveSendFileTarget` `sanitizeCardText` `mediaKindOfHead` |
 | `tools/websearch.js` | 联网搜索：按可排序的后端优先级依次尝试（内置免 Key 多引擎 + web seam 里注册的 provider，全部经网络阀门）；解析器对病态输入保持线性 | `runWebSearch` `meLooksRelevant` `classifySearchError` |
 | `tools/imgsearch.js` | 图片反搜：TraceMoe / IQDB 等 + 图床上传 | `runImageSearch` `uploadToHost` |
 | `tools/moli.js` | Moli 引擎封装：探测可执行文件 + 按 dsh-moli 1.1.20 同一套参数调 `moli fetch` | `meFindMoli` `meMoliFetchText` |
@@ -383,6 +384,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | `shared/imagemeta.js` | 图像元信息：扩展名 ↔ mediaType、按真实内容嗅探格式。与业务无关，凡判断/描述图片格式的地方都可复用 | `IMAGE_EXTS` `MIME_BY_EXT` `isImageExt` `mediaTypeOf` `sniffImage` |
 | `shared/gif.js` | GIF 解码（纯 JS）：调色板 / 透明索引 / 隔行 / 局部帧合成；解第 N 帧到 RGBA，或取首帧转 PNG | `decodeGifFrame` `gifFirstFrameToPng` |
 | `shared/png.js` | 手写 PNG 编码器（RGBA / 8bit / 无滤波），只用 `zlib.deflateRawSync`，不引图形库 | `encodePng` |
+| `shared/secret-scan.js` | 敏感内容识别与脱敏：字段名 / 已知前缀 / 裸长串三类规则；UUID、git 哈希、连字符英文不误报；`masked` 用于拒绝后的脱敏副本 | `scanText` `scanHits` |
 
 ### 2.10 浏览器侧
 
@@ -475,6 +477,20 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 两条通道都只对 `qq-official` 成立：按钮卡依赖 `msg_type=2` + `keyboard`，其它适配器不认，
 发过去就是「一张点不动的卡 + 审批空等到超时」。所以设置页的 `when` 之外，代码里还有一层协议硬挡。
 
+### 3.8 文件发送（`qq_send_file`，仅 `qq-official`）
+
+| # | 位置 | 做什么 |
+| --- | --- | --- |
+| 1 | `tools/index.js` | 只在官方协议下注册；`execute` 里再判一次协议（切换协议后没重注册也挡住） |
+| 2 | `tools/index.js` | 拥有者闸：读本回合快照的发言人，非拥有者直接拒（连审批都碰不到）；Web 会话要显式开 `admin.allowConsole` |
+| 3 | `tools/send-file.js resolveSendFileTarget` | 默认目标 = 拥有者私聊（群里要的也不落群）；显式 `target: group:<id>` 才往群发 |
+| 4 | `tools/send-file.js checkFilePath` | 路径闸：允许根 = 会话 cwd（`agent.cwd`，默认配置下就是 `QQ_msg` 根）+ `sendFile.extraRoots`；两侧 realpath 后比边界，软链绕不过去 |
+| 5 | `tools/send-file.js contentScanPlan` + `shared/secret-scan.js` | 内容闸：≤2MB 的非媒体文件读出来扫凭证/私钥/卡密；媒体按魔数放行；超限的非媒体不扫内容但强制审批（fail-closed） |
+| 6 | `tools/index.js` → `approval.request` | 需要审批时走 dsh 的审批服务（QQ 协议下由 `gateway/qq-approval.js` 转成私聊按钮卡）；拒绝/超时都不发 |
+| 7 | `transport/adapters/qq-official.mjs` | 发送：图片走图片通道，其余走 `upload_group_file` / `upload_private_file` → `/files` 换 `file_info` → `msg_type=7` |
+
+已知边界（媒体不扫内容、2MB 扫描上限、脱敏只是正则打码）见 `docs/SECURITY.md` 的「文件发送」一节。
+
 ## 4. 设计取舍
 
 | 决策 | 为什么 |
@@ -506,7 +522,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | onebot12 | WS + `POST /`（永远 HTTP 200，看 `retcode`）；`Bearer` + `Sec-WebSocket-Protocol` | 段数组（`mention`/`reply`，图片只有 `file_id`） | 段类型少，未映射段降级成 `[暂不支持的消息段]` |
 | satori | **应用连 SDK**（SDK 是服务端，与 OneBot 相反）：`WS /v1/events`（opcode 握手 + 心跳）+ `POST /v1/{resource}.{method}`；`Bearer` + `Satori-Platform`/`Satori-User-ID` | `content` 元素串（如 `hi<at id="1"/>`） | 无群名片/管理员/戳一戳；`channel_id` 靠事件缓存或约定重建；`upload.create`（multipart）未实现 |
 | milky | `WS /event` + `POST /api/:api`；`Bearer` 或 `?access_token=` | 段数组（`mention`/`mention_all`） | 响应没有 `echo`，只能看 `retcode`；临时会话撤回受限 |
-| qq-official / acid-uds | WS 网关或 Webhook 回调（Ed25519 签名）；`QQBot` token 2 小时刷新 | 上行 `content` + `attachments` + `ark`；下发可 `msg_type=2`（markdown + keyboard） | 无 `at` 段、无 ARK 发送；ID 是 OpenID 不能反查；发图要先换 `file_info`；主动消息强频控；「@机器人」在正文里被剥离，只能靠 `GROUP_AT_MESSAGE_CREATE` 或 `QQ_BOT_SELF_OPENID` 认 |
+| qq-official / acid-uds | WS 网关或 Webhook 回调（Ed25519 签名）；`QQBot` token 2 小时刷新 | 上行 `content` + `attachments` + `ark`；下发可 `msg_type=2`（markdown + keyboard）与 `msg_type=7`（文件，需先 `/files` 换 `file_info`） | 无 `at` 段、无 ARK 发送；ID 是 OpenID 不能反查；发图/发文件要先换 `file_info`；主动消息强频控；「@机器人」在正文里被剥离，只能靠 `GROUP_AT_MESSAGE_CREATE` 或 `QQ_BOT_SELF_OPENID` 认 |
 
 ### 5.2 插件实际消费的帧
 
