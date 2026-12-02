@@ -1249,9 +1249,9 @@
         "sendFile",
         "enabled"
       ],
-      "label": "启用文件发送（qq_send_file）",
+      "label": "启用文件发送（qq_send_file）（仅支持拥有者触发 / 发给拥有者）（QQ 官方协议专属配置）",
       "kind": "bool",
-      "hint": "打开后模型可以把你给它的文件（方案 md、报告、导出表格、截图）直接发进 QQ，聊天里只留一句摘要。单文件上限 20MB。",
+      "hint": "打开后模型可以把你给它的文件（方案 md、报告、导出表格、截图）直接发进 QQ，聊天里只留一句摘要。单文件上限 20MB。只有拥有者能触发，文件也只会发给拥有者（群聊里要的会发到你私聊）。",
       "tab": "capability",
       "subtab": "dialogue",
       "when": {
@@ -1263,7 +1263,7 @@
         "sendFile",
         "restrictPaths"
       ],
-      "label": "只允许白名单目录",
+      "label": "只允许白名单目录（仅支持拥有者触发 / 发给拥有者）（QQ 官方协议专属配置）",
       "kind": "bool",
       "hint": "开启时只能发工作目录与「额外允许目录」里的文件；关掉等于允许模型读全盘再发出去，风险自负。",
       "tab": "capability",
@@ -1280,7 +1280,7 @@
         "sendFile",
         "extraRoots"
       ],
-      "label": "额外允许的目录",
+      "label": "额外允许的目录（仅支持拥有者触发 / 发给拥有者）（QQ 官方协议专属配置）",
       "kind": "list",
       "hint": "绝对路径，一行一个（如 /root/.dsh/meme-packs）。生图、报告常落在这些目录时加进来。",
       "tab": "capability",
@@ -1300,7 +1300,7 @@
         "sendFile",
         "maxBytes"
       ],
-      "label": "单文件上限（字节）",
+      "label": "单文件上限（字节）（仅支持拥有者触发 / 发给拥有者）（QQ 官方协议专属配置）",
       "kind": "number",
       "hint": "默认 20971520（20MB，QQ 官方 /files 直传上限）。超过就发不出去，得先压缩或分卷。",
       "tab": "capability",
@@ -1317,7 +1317,7 @@
         "sendFile",
         "askOutsideWhitelist"
       ],
-      "label": "白名单外走审批",
+      "label": "白名单外走审批（仅支持拥有者触发 / 发给拥有者）（QQ 官方协议专属配置）",
       "kind": "bool",
       "hint": "开启：模型要发白名单外的文件时，先给你推一张审批卡（允许一次才发）；关闭：一律拒绝。",
       "tab": "capability",
@@ -1337,7 +1337,7 @@
         "sendFile",
         "scanSecrets"
       ],
-      "label": "敏感内容必须审批",
+      "label": "敏感内容必须审批（仅支持拥有者触发 / 发给拥有者）（QQ 官方协议专属配置）",
       "kind": "bool",
       "hint": "开启：文件里含 token/密码/私钥/卡密等敏感内容时，即使在工作区内、即使只发私聊，也要先审批（防「读取后抄成新文件」绕过）。",
       "tab": "capability",
@@ -1354,7 +1354,7 @@
         "sendFile",
         "maskedFallbackOnReject"
       ],
-      "label": "拒绝后改发脱敏副本",
+      "label": "拒绝后改发脱敏副本（仅支持拥有者触发 / 发给拥有者）（QQ 官方协议专属配置）",
       "kind": "bool",
       "hint": "开启：你点了拒绝，原文不发；同时自动生成打码副本发到你私聊，让你能看到大概内容。",
       "tab": "capability",
@@ -1470,7 +1470,7 @@
         "approval",
         "enabled"
       ],
-      "label": "把 dsh 审批弹窗转到 QQ 私聊（按钮 + 倒计时）",
+      "label": "把 dsh 审批弹窗转到 QQ 私聊（按钮 + 倒计时）（QQ 官方协议专属配置）",
       "kind": "bool",
       "subtab": "flow",
       "hint": "只对 QQ 官方机器人（protocol=qq-official）生效，所以在其它协议下这一项不显示。开启后，QQ 会话里触发的 dsh 沙箱审批（例如 danger-full-access）会往主人私聊推一张「允许一次 / 拒绝」卡片，不用回网页点；只接管本插件 QQ 会话的审批，网页会话照旧弹在网页。",
@@ -1484,7 +1484,7 @@
         "approval",
         "seconds"
       ],
-      "label": "审批卡有效期（秒）",
+      "label": "审批卡有效期（秒）（QQ 官方协议专属配置）",
       "kind": "number",
       "subtab": "flow",
       "hint": "超时按取消处理（fail-closed，工具不会执行）。范围 30–600，默认 120。",
