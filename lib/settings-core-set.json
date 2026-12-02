@@ -1253,7 +1253,10 @@
       "kind": "bool",
       "hint": "打开后模型可以把你给它的文件（方案 md、报告、导出表格、截图）直接发进 QQ，聊天里只留一句摘要。单文件上限 20MB。",
       "tab": "capability",
-      "subtab": "dialogue"
+      "subtab": "dialogue",
+      "when": {
+        "protocol": "qq-official"
+      }
     },
     {
       "path": [
@@ -1266,6 +1269,7 @@
       "tab": "capability",
       "subtab": "dialogue",
       "when": {
+        "protocol": "qq-official",
         "sendFile.enabled": {
           "$ne": false
         }
@@ -1282,6 +1286,7 @@
       "tab": "capability",
       "subtab": "dialogue",
       "when": {
+        "protocol": "qq-official",
         "sendFile.enabled": {
           "$ne": false
         },
@@ -1301,7 +1306,28 @@
       "tab": "capability",
       "subtab": "dialogue",
       "when": {
+        "protocol": "qq-official",
         "sendFile.enabled": {
+          "$ne": false
+        }
+      }
+    },
+    {
+      "path": [
+        "sendFile",
+        "askOutsideWhitelist"
+      ],
+      "label": "白名单外走审批",
+      "kind": "bool",
+      "hint": "开启：模型要发白名单外的文件时，先给你推一张审批卡（允许一次才发）；关闭：一律拒绝。",
+      "tab": "capability",
+      "subtab": "dialogue",
+      "when": {
+        "protocol": "qq-official",
+        "sendFile.enabled": {
+          "$ne": false
+        },
+        "sendFile.restrictPaths": {
           "$ne": false
         }
       }
