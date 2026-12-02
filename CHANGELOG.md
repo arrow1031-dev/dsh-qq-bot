@@ -1,4 +1,4 @@
-## 未发布 —— 官方协议：群 @ 判定、原生 markdown 与审批按钮卡（2026-12-02）
+## 0.14.4 —— 官方协议修好 @ 与按钮互动，补上原生 markdown 和审批按钮卡（2026-12-02）
 
 > 这一批都只在 `protocol: qq-official` 下生效：修好「@ 了不回」「按钮点了没反应」，补上原生 markdown，
 > 并把 dsh 的审批与流程授权搬到 QQ 私聊的按钮卡上。OneBot 11/12、Satori、Milky 的行为不变 ——
@@ -25,6 +25,13 @@
   代码里另有一层协议硬挡：非官方协议下两张卡都不发、markdown 判定恒假。
 - **审批卡的安全边界**：只发主人私聊；点击者必须与登记 qq 一致；按钮 nonce 绑定，旧卡 / 别人的卡点不动；
   超时按取消处理（工具不执行）；卡发不出去就交回宿主的网页弹窗。细节见 [SECURITY.md](docs/SECURITY.md)。
+- **顺手修掉两处会咬人的路径**：① markdown 回退以前是死路径 —— 适配器归一化 send 帧时把
+  `markdown_fallback_text` 丢掉了，"没开通 markdown 权限就回退纯文本"从来没生效过；现在真的会回退。
+  ② 同一个主人连续两次审批时，新卡顶掉旧卡只删表不 resolve，前一个审批会一直悬着（直到会话被拆）；
+  现在按 `cancelled` 结掉，并撤掉 abort 监听。
+- **升级说明**：新增的五个开关都有默认值（`reply.officialMarkdown` / `approval.enabled` /
+  `approval.seconds` / `flowAuth.qqApproval` / `flowAuth.approvalSeconds`），不改配置也能用；
+  OneBot 11/12、Satori、Milky 的行为与 0.14.3 完全一致。
 
 ## 0.14.3 —— 上了点新玩意，玩的开心（2026-11-29）
 
