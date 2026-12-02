@@ -1246,6 +1246,68 @@
     },
     {
       "path": [
+        "sendFile",
+        "enabled"
+      ],
+      "label": "启用文件发送（qq_send_file）",
+      "kind": "bool",
+      "hint": "打开后模型可以把你给它的文件（方案 md、报告、导出表格、截图）直接发进 QQ，聊天里只留一句摘要。单文件上限 20MB。",
+      "tab": "capability",
+      "subtab": "dialogue"
+    },
+    {
+      "path": [
+        "sendFile",
+        "restrictPaths"
+      ],
+      "label": "只允许白名单目录",
+      "kind": "bool",
+      "hint": "开启时只能发工作目录与「额外允许目录」里的文件；关掉等于允许模型读全盘再发出去，风险自负。",
+      "tab": "capability",
+      "subtab": "dialogue",
+      "when": {
+        "sendFile.enabled": {
+          "$ne": false
+        }
+      }
+    },
+    {
+      "path": [
+        "sendFile",
+        "extraRoots"
+      ],
+      "label": "额外允许的目录",
+      "kind": "list",
+      "hint": "绝对路径，一行一个（如 /root/.dsh/meme-packs）。生图、报告常落在这些目录时加进来。",
+      "tab": "capability",
+      "subtab": "dialogue",
+      "when": {
+        "sendFile.enabled": {
+          "$ne": false
+        },
+        "sendFile.restrictPaths": {
+          "$ne": false
+        }
+      }
+    },
+    {
+      "path": [
+        "sendFile",
+        "maxBytes"
+      ],
+      "label": "单文件上限（字节）",
+      "kind": "number",
+      "hint": "默认 20971520（20MB，QQ 官方 /files 直传上限）。超过就发不出去，得先压缩或分卷。",
+      "tab": "capability",
+      "subtab": "dialogue",
+      "when": {
+        "sendFile.enabled": {
+          "$ne": false
+        }
+      }
+    },
+    {
+      "path": [
         "protocols",
         "qqOfficial",
         "streaming"
@@ -1271,6 +1333,21 @@
       },
       "tab": "connection",
       "virtual": true
+    },
+    {
+      "path": [
+        "protocols",
+        "qqOfficial",
+        "selfOpenId"
+      ],
+      "label": "机器人 openid（@ 判定）",
+      "kind": "text",
+      "placeholder": "610BD018FD305EE5DB736B1FF2267B43",
+      "hint": "开了全量消息（GROUP_MESSAGE_CREATE）后，@机器人 在正文里是机器人自己的 openid，与 self_id 不同源；填进来才能认出「被 @ 了」。多个用逗号分隔。",
+      "tab": "connection",
+      "when": {
+        "protocol": "qq-official"
+      }
     },
     {
       "path": [

@@ -33,7 +33,8 @@
         "selfId": "",
         "listen": "0.0.0.0:8443",
         "path": "/qqbot",
-        "streaming": false
+        "streaming": false,
+        "selfOpenId": ""
       },
       "acidUds": {
         "sock": "/root/lagrange/run/core.sock",
@@ -136,6 +137,12 @@
     "approval": {
       "enabled": true,
       "seconds": 120
+    },
+    "sendFile": {
+      "enabled": true,
+      "restrictPaths": true,
+      "extraRoots": [],
+      "maxBytes": 20971520
     }
   }
 }
