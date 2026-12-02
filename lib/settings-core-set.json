@@ -1334,6 +1334,40 @@
     },
     {
       "path": [
+        "sendFile",
+        "scanSecrets"
+      ],
+      "label": "敏感内容必须审批",
+      "kind": "bool",
+      "hint": "开启：文件里含 token/密码/私钥/卡密等敏感内容时，即使在工作区内、即使只发私聊，也要先审批（防「读取后抄成新文件」绕过）。",
+      "tab": "capability",
+      "subtab": "dialogue",
+      "when": {
+        "protocol": "qq-official",
+        "sendFile.enabled": {
+          "$ne": false
+        }
+      }
+    },
+    {
+      "path": [
+        "sendFile",
+        "maskedFallbackOnReject"
+      ],
+      "label": "拒绝后改发脱敏副本",
+      "kind": "bool",
+      "hint": "开启：你点了拒绝，原文不发；同时自动生成打码副本发到你私聊，让你能看到大概内容。",
+      "tab": "capability",
+      "subtab": "dialogue",
+      "when": {
+        "protocol": "qq-official",
+        "sendFile.enabled": {
+          "$ne": false
+        }
+      }
+    },
+    {
+      "path": [
         "protocols",
         "qqOfficial",
         "streaming"

@@ -143,7 +143,9 @@
       "restrictPaths": true,
       "extraRoots": [],
       "maxBytes": 20971520,
-      "askOutsideWhitelist": true
+      "askOutsideWhitelist": true,
+      "scanSecrets": true,
+      "maskedFallbackOnReject": true
     }
   }
 }
