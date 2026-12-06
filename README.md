@@ -237,7 +237,7 @@ npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物
 
 ## 许可与致谢
 
-MIT，见 [LICENSE](LICENSE)。维护者 [@arrow1031](https://github.com/arrow1031)，核心贡献者 [@nd002723](https://github.com/nd002723)。
+MIT，见 [LICENSE](LICENSE)。创建者 [@arrow1031](https://github.com/arrow1031)，核心维护者 [@nd002723](https://github.com/nd002723)。
 
 - [**OneBot 11 规范**](https://github.com/botuniverse/onebot-11) —— 消息段与动作集的事实标准，默认协议按它实现。
 - [**dsh-moli**](https://github.com/27painter/dsh-moli) —— 本地无头浏览器引擎与参数面；`qq_webfetch` 的渲染抓取直接借它的引擎。
