@@ -55,4 +55,5 @@ const res = await fetch(EMBED_URL, {
 - **上下文是有限预算**：记忆注入（`injectMaxChars`）、召回段、交接摘要都吃 token；两边都要「少而精」，否则互补变成双倍开销。
 
 > 定位：这套是实验田，不是产品。觉得哪一层值得固化，欢迎单独开 PR 讨论——但别指望一条命令把四层都装好。
-> *最新补充：这一套的整理产品在(https://github.com/arrow1031-dev/dsh-vector-memory)，欢迎贡献
+> *最新补充：这一套的整理产品在https://github.com/arrow1031-dev/dsh-vector-memory
+> 欢迎贡献
