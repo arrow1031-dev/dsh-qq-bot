@@ -406,6 +406,36 @@ console.log('\n13. 路由闸门：鉴权服务在但方法缺失 → fail-closed
     const pass = accept(mkReq(), res4);
     assert.strictEqual(pass, true);
   });
+
+  // ⑤ DSH 0.2.2+ / 0.3：connection.browserAuth 已移除，具名路由由宿主 auth: 'required'
+  //    先准入并把 Peer 作为 handler 第三参传入；拿到 Peer 就应放行，且不再报鉴权服务缺失。
+  const peerLogs = [];
+  const peerGuard = createRouteGuard({ get: (n) => (n === 'connection' ? {} : n === 'webServer' ? { protocol: 'http:' } : undefined) }, (line) => { peerLogs.push(line); });
+  const res5 = mkRes();
+  await check('DSH 0.3 Peer 准入：handler 收到 peer 即放行（不依赖已移除的 browserAuth）', () => {
+    const pass = peerGuard(mkReq(), res5, { id: 'peer-1' });
+    assert.strictEqual(pass, true, '有 Peer 应放行');
+    assert.strictEqual(res5.result.status, null, '不该写 401');
+    assert.strictEqual(peerLogs.length, 0, '不该再报鉴权服务缺失：' + peerLogs.join('; '));
+  });
+
+  // ⑥ 路由 handler 必须把宿主传入的 peer 原样交给 guard，否则新宿主下仍会被判未登录。
+  {
+    const { registerSettingsRoutes } = await import('../lib/gateway/routes-settings.js');
+    const peerToken = { id: 'peer-2' };
+    let seenPeer = null;
+    let routeHandler = null;
+    registerSettingsRoutes({
+      webServer: { register: (route) => { routeHandler = route.handler; return () => {}; } },
+      guard: (req, res, peer) => { seenPeer = peer; return true; },
+    });
+    const res6 = mkRes();
+    await check('设置页路由把 DSH 传入的 peer 交给 guard', async () => {
+      await routeHandler({ method: 'GET', headers: { host: 'example.com' } }, res6, peerToken);
+      assert.strictEqual(seenPeer, peerToken, 'guard 没收到 peer');
+      assert.strictEqual(res6.result.status, 200, '应回 200，实际 ' + res6.result.status);
+    });
+  }
 }
 
 console.log('\n14. 文档里的测试数字必须与实测一致（防止再飘到 1896）');

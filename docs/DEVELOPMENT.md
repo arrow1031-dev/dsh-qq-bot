@@ -2,7 +2,7 @@
 
 面向要**改代码、跑测试、发版**的人。只是想用起来请看 [README.md](../README.md)。
 
-- 运行时：**Node 22+**（依赖内置 `WebSocket` / `fetch`），插件要求 **DSH ≥ 0.2.0-rc.2**。
+- 运行时：**Node 22+**（依赖内置 `WebSocket` / `fetch`），插件要求 **DSH ≥ 0.2.0-rc.2 且 < 0.4.0**。
 - 运行时依赖只有 `@deepseek-ai/schemastery`（Config schema）；`@deepseek-ai/dsh-tools` 可选，缺失时自动降级（少几个模型工具，消息照常收发）。
 
 ## 1. 本地开发
@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（52 个套件 / 2186 项）
+## 2. 测试（52 个套件 / 2189 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -682,9 +682,10 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 
 ## 12. 兼容性
 
-- **DSH 版本**：要求 `>= 0.2.0-rc.2 < 0.3.0`。插件启动时读实际版本并判定，日志形如
-  `[dsh-qq-bot] 运行于 DSH 0.2.1-rc.3（在声明支持范围 0.2.0-rc.2-0 <= v < 0.3.0-0 内）`；`qqbot status` 的 `runtime` 字段给同一结论。
+- **DSH 版本**：要求 `>= 0.2.0-rc.2 < 0.4.0`。插件启动时读实际版本并判定，日志形如
+  `[dsh-qq-bot] 运行于 DSH 0.2.1-rc.3（在声明支持范围 0.2.0-rc.2 <= v < 0.4.0-0 内）`；`qqbot status` 的 `runtime` 字段给同一结论。
   支持范围只维护 `lib/shared/compat.js` 的 `SUPPORT_FLOOR` / `SUPPORT_CEILING`，DSH 出新版本不用改代码。识别失败或超范围只提示，不影响收发消息。
+- **Web 路由鉴权（0.2.2-rc.2+）**：DSH 移除了 `connection.browserAuth`，具名路由默认 `auth: 'required'` 并在准入后把 Peer 作为 handler 第三参传入；插件路由识别 Peer 即放行，老版本回退到 `browserAuth.isAuthenticated`，两者都取不到时按原策略降级/拒绝。
 - **工具注册与闸门（0.8.0 起）**：注册先 `ctx.get('tools')`，未就绪用 `ctx.inject(['tools'], …)` 动态挂载；闸门走 `agent.ctx.get('tools').guard(…)`，取不到才回退 `agent.ctx.tools`。`tools` 仍是可选服务：没有它插件照常收发消息，只是少几个模型工具。
 - **旧会话不会被删**：旧版本建的 QQ 会话可能绑在别的工作区。插件检测到 `belongs to "…"` 时**不动旧会话**（历史完整保留），改用工作区限定的 id（`qqbot-group-<群号>-ws<6位哈希>`）新建一条，重试一次即成功，日志写明。
 

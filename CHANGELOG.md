@@ -1,3 +1,13 @@
+## 0.14.6 —— 声明支持 DSH 0.3，修复新版路由鉴权（2026-12-15）
+
+- **DSH 兼容范围更新**：`>= 0.2.0-rc.2 < 0.4.0`（`engines.dsh`、`dsh.compatibility.dsh`、`lib/shared/compat.js` 三处同步）。
+  DSH `0.3.0-rc.2` 下实测插件加载、OneBot 连接与工具注册正常，`qqbot status` 的 `runtime` 不再提示「超出声明支持范围」。
+- **修复 DSH 0.2.2+ / 0.3 下插件 HTTP 路由一律 401（用户可感知）**：DSH 移除了 `connection.browserAuth.isAuthenticated`，
+  具名路由默认 `auth: 'required'`，准入后把 Peer 作为 handler 第三参传入。插件路由（settings / defaults / bind / sticker）
+  现在把 Peer 交给鉴权闸门并放行；老版本 DSH 继续回退到原 cookie 校验，鉴权服务取不到时保持原降级 / fail-closed 策略。
+  此前在 DSH 0.3.0-rc.2 下，设置页模板、绑定状态、表情包状态等接口即使已登录也会被插件自己拒成 401。
+- **测试**：新增 DSH 0.3 Peer 准入与路由透传回归用例；52 个套件 / 2189 项全部通过。
+
 ## 0.14.5 —— 官方协议可以发文件了：四道闸 + 默认只发给你本人（2026-12-03）
 
 > 只对 `protocol: qq-official` 生效：模型可以把工作区里的方案 / 报告 / 表格 / 截图直接发成 QQ 文件，

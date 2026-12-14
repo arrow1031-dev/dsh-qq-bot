@@ -26,7 +26,7 @@ lib/transport/            传输层：独立子进程适配器，零 npm 依赖 
 lib/gateway/              网关层：路由与分发 —— 入站帧 → 会话 → 出站
    ├─ plugin.js           Cordis 插件主体（apply / 生命周期 / 帧分发）
    ├─ index.js            HTTP 路由统一挂载（ROUTE_MOUNTS 表）
-   ├─ route-auth.js       路由鉴权闸门（DSH 登录 cookie + 同源校验）
+   ├─ route-auth.js       路由鉴权闸门（DSH Peer / 老版 cookie + 同源校验）
    ├─ routes-bind.js      扫码绑定的两条具名路由
    └─ commands.js         /auth · /flow 指令解析
    │
@@ -311,7 +311,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | `gateway/vision.js` | 识图：显式识图模型 = 下载后描述并拼进上下文；两项留空 = 图片作为附件直接提交进会话，由会话模型自己看图（不支持则报错，不回退描述注入） | `createVision` |
 | `gateway/turn-runtime.js` | 回合运行时：入站主流程（限流/鉴权/识图/模型回合/回复）与图片缓存清扫 | `createTurnRuntime` |
 | `gateway/index.js` | **HTTP 路由统一挂载**：ROUTE_MOUNTS 表 + 等 webServer 就绪 + 逆序注销 + 失败降级 | `mountHttpRoutes` `mountRoutesWhenReady` |
-| `gateway/route-auth.js` | **路由鉴权闸门**：插件具名路由在 DSH 鉴权层**之前**被处理（`GET /` 回 401，`GET /dsh-qq-bot/settings` 回 200），所以自己过一遍 `client-connection` 的浏览器 cookie 校验 + Origin/Referer 同源校验；拿不到该服务时降级放行（那种环境里 DSH 自己也没鉴权） | `createRouteGuard` |
+| `gateway/route-auth.js` | **路由鉴权闸门**：DSH 0.2.2-rc.2+ 的具名路由默认 `auth: 'required'`，WebServer 准入后把 Peer 作为 handler 第三参传入（此时 `connection.browserAuth` 已移除），插件拿到 Peer 即放行并保留 Origin/Referer 同源校验；老版本 DSH 回退到 `connection.browserAuth.isAuthenticated`，服务不存在时按原策略降级放行、服务在但方法缺失时 fail-closed | `createRouteGuard` |
 | `gateway/routes-bind.js` | 扫码绑定的两条具名路由：只回状态与脱敏 appId，不碰密钥；`waiting` 期会给登录 URL，必须先过 `guard` | `registerBindRoutes` `BIND_STATE_PATH` `BIND_REFRESH_PATH` |
 | `gateway/commands.js` | `/auth` `/flow` 文本解析、拦截判定、打包输入归一化、帮助文案 | `parseAuthCommand` `parseFlowCommand` `flowInterceptKind` `FLOW_HELP` |
 | `gateway/official-markdown.js` | 官方协议原生 markdown 的判定：只对 `qq-official` 生效，发送侧（`plugin.js`）与提示词侧（`turn-runtime.js`）共用同一个判据；附解除「一律纯文本」约束的提示段 | `officialMarkdownEnabled` `MARKDOWN_STYLE_HINT` |

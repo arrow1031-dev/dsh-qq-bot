@@ -18,8 +18,8 @@ const manifest = (version, range) => ({ version, dsh: { compatibility: { dsh: ra
 
 console.log('1. range 判断（>=a <b / ^ / 精确 / *）');
 {
-  check('>= 下限之外', satisfies('0.2.0-rc.2', '>=0.2.0-rc.2 <0.3.0') === true);
-  check('>= < 上限之外', satisfies('0.3.0', '>=0.2.0-rc.2 <0.3.0') === false);
+  check('>= 下限之外', satisfies('0.2.0-rc.2', '>=0.2.0-rc.2 <0.4.0') === true);
+  check('>= < 上限之外', satisfies('0.4.0', '>=0.2.0-rc.2 <0.4.0') === false);
   check('^ 主版本内', satisfies('0.12.8', '^0.12.0') === true);
   check('^ 主版本外', satisfies('0.13.0', '^0.12.0') === false);
   check('精确匹配', satisfies('1.2.3', '1.2.3') === true);
@@ -31,7 +31,7 @@ console.log('2. 有更新且兼容 → hasUpdate=true / compatible=true');
   const checker = createUpdateChecker({
     currentVersion: '0.12.7',
     dshVersion: '0.2.1-rc.2',
-    fetchJson: async () => manifest('0.12.8', '>=0.2.0-rc.2 <0.3.0'),
+    fetchJson: async () => manifest('0.12.8', '>=0.2.0-rc.2 <0.4.0'),
     now: () => 1000,
   });
   const info = await checker.check();
@@ -100,7 +100,7 @@ console.log('7. registry 回退：首选失败自动换下一个');
     currentVersion: '0.12.7',
     dshVersion: '0.2.1-rc.2',
     registry: ['https://a.invalid/x', 'https://b.invalid/x'],
-    fetchJson: async (url) => { calls.push(url); if (url.includes('a.invalid')) throw new Error('ENOTFOUND'); return manifest('0.12.8', '>=0.2.0-rc.2 <0.3.0'); },
+    fetchJson: async (url) => { calls.push(url); if (url.includes('a.invalid')) throw new Error('ENOTFOUND'); return manifest('0.12.8', '>=0.2.0-rc.2 <0.4.0'); },
     now: () => 0,
   });
   const info = await checker.check();

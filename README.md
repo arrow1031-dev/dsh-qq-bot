@@ -9,8 +9,8 @@
 [npm](https://www.npmjs.com/package/@sputnikzaychik/dsh-qq-bot) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/arrow1031-dev/dsh-qq-bot/issues) · [AI 生成声明](docs/AI-DISCLOSURE.md)
 
 [![release](https://img.shields.io/npm/v/@sputnikzaychik/dsh-qq-bot?style=flat-square&label=release&color=6f83ff)](https://www.npmjs.com/package/@sputnikzaychik/dsh-qq-bot)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2-8b5cf6?style=flat-square)](#版本支持政策)
-[![tests](https://img.shields.io/badge/tests-2186%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2%20%3C0.4.0-8b5cf6?style=flat-square)](#版本支持政策)
+[![tests](https://img.shields.io/badge/tests-2189%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
 [![node](https://img.shields.io/badge/node-%E2%89%A522.6-339933?style=flat-square)](https://nodejs.org/)
 [![license](https://img.shields.io/badge/license-MIT-536990?style=flat-square)](LICENSE)
 
@@ -23,21 +23,15 @@
 - **Agent 有 11 个工具**：联网搜索、抓网页、图片反搜、生图、发表情包、读聊天记录、群管理、改设置、发文件。
 - **只有一条运行时依赖**：`@deepseek-ai/schemastery`（须与宿主同版本）；其余走 Node 22 内置的 `WebSocket` / `fetch`，适配器是零依赖子进程。
 
-[更新内容](#v0145-更新内容) · [版本支持](#版本支持政策) · [安装](#安装与更新) · [接上 QQ](#接上-qq) · [能力](#它能做什么) · [协议](#协议与连接方式) · [工具](#agent-能用的工具) · [常见问题](#常见问题)
+[更新内容](#v0146-更新内容) · [版本支持](#版本支持政策) · [安装](#安装与更新) · [接上 QQ](#接上-qq) · [能力](#它能做什么) · [协议](#协议与连接方式) · [工具](#agent-能用的工具) · [常见问题](#常见问题)
 
-## v0.14.5 更新内容
+## v0.14.6 更新内容
 
-- **官方 bot 可以直接发文件了**：新工具 `qq_send_file` 把工作区里的方案 md / 报告 / 表格 / 截图 / 压缩包
-  发成 QQ 文件（单文件上限 20MB），聊天里只留一句摘要；以前官方协议只会吐一句「[文件]」。
-- **文件只发给你本人**：群里让它发文件，文件私发到你私聊、群里只留摘要；要往群里发必须显式指定群号。
-- **四道闸**：只有 QQ 官方协议注册、只有拥有者能用、只发会话工作区里的文件（软链绕不过去）、
-  内容像 token / 密码 / 私钥 / 卡密时即使在工作区内、即使只发私聊也要先审批；拒绝/超时一律不发。
-- **大文件不能当绕过口**：媒体按真实格式放行，其余超过 2MB 的文件不扫内容但必须审批。
-- **审批卡更好读**：两段式排版（做什么 / 为什么），文件名会做清洗，不会被伪造卡片结构。
-- **附件通道补齐**：markdown + 附件不再丢附件；`upload_group_file` / `upload_private_file`
-  动作可用于流程产物投递。
-- **官方协议 @ 判定可以配 openid 了**：`protocols.qqOfficial.selfOpenId`（设置页可填），
-  开了全量消息也能认出「@机器人」。
+- **声明支持 DSH 0.3**：兼容范围更新为 `>= 0.2.0-rc.2 < 0.4.0`（`engines.dsh`、`dsh.compatibility` 与启动自检同步），
+  已在 DSH `0.3.0-rc.2` 下实测插件加载、OneBot 连接与工具注册正常，`qqbot status` 不再误报超范围。
+- **修复设置页 / 绑定 / 表情包路由在 DSH 0.2.2+ 下 401**：DSH 移除了 `connection.browserAuth`，
+  改由具名路由默认的 `auth: 'required'` 完成准入，并把 Peer 作为第三个参数交给路由处理器；
+  插件路由现在识别宿主传入的 Peer，老版本 DSH 仍回退到原来的 cookie 校验。
 - 完整记录见 [CHANGELOG](CHANGELOG.md)。
 
 ## 版本支持政策
@@ -46,8 +40,8 @@
 
 | 项目 | 当前说明 |
 | --- | --- |
-| 插件发行版 | `0.14.5`（npm 包 `@sputnikzaychik/dsh-qq-bot`） |
-| DSH 版本 | **≥ `0.2.0-rc.2`**；`0.2.1` 系列（rc.2 / rc.3 / rc.5）实测通过 |
+| 插件发行版 | `0.14.6`（npm 包 `@sputnikzaychik/dsh-qq-bot`） |
+| DSH 版本 | **≥ `0.2.0-rc.2` 且 < `0.4.0`**；`0.2.1` 系列（rc.2 / rc.3 / rc.5）与 `0.3.0-rc.2` 实测通过 |
 | Web | `dsh web` 部署用 `--profile web` |
 | 桌面端 | DSH Desktop 用 `--profile desktop`，插件在应用内 **插件** 页面安装 |
 | 升级 | 重启 DSH Web Host（或桌面应用），浏览器还要刷新页面 |
@@ -225,10 +219,10 @@ npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物
 
 | 文档 | 内容 |
 | --- | --- |
-| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（52 套件 / 2186 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
+| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（52 套件 / 2189 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层图、模块职责、关键数据流、身份契约、已知边界 |
 | [USAGE.md](docs/USAGE.md) | 连接模式细节、权限与指令表、表情包图库、排错手册 |
-| [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.14.5 的完整演进 |
+| [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.14.6 的完整演进 |
 | [AI-DISCLOSURE.md](docs/AI-DISCLOSURE.md) | AI 生成方式、验证到什么程度、**尚未验证清单**（用前务必读） |
 | [MEMORY.md](docs/MEMORY.md) | 「人设 + 长期记忆 + 语义检索 + 压缩不遗忘」的实践笔记（实验田，无安装脚本） |
 | [SECURITY.md](docs/SECURITY.md) | 安全模型与漏洞报告方式（别在公开 issue 里贴细节） |

@@ -23,8 +23,14 @@ check('数字标识按数值比较', compareVersions('0.2.1-rc.10', '0.2.1-rc.9'
 
 const ok = judgeCompatibility('0.2.1-rc.3');
 check('rc.3 判定为支持', ok.checked === true && ok.supported === true, JSON.stringify(ok));
-const tooHigh = judgeCompatibility('0.3.0');
-check('0.3.0 判定为超范围', tooHigh.checked === true && tooHigh.supported === false);
+const dsh03rc = judgeCompatibility('0.3.0-rc.2');
+const dsh03 = judgeCompatibility('0.3.0');
+check('0.3.0-rc.2 与 0.3.0 判定为支持',
+  dsh03rc.checked === true && dsh03rc.supported === true
+    && dsh03.checked === true && dsh03.supported === true,
+  JSON.stringify({ rc: dsh03rc, stable: dsh03 }));
+const tooHigh = judgeCompatibility('0.4.0');
+check('0.4.0 判定为超范围', tooHigh.checked === true && tooHigh.supported === false);
 const tooLow = judgeCompatibility('0.1.6');
 check('0.1.6 判定为超范围', tooLow.checked === true && tooLow.supported === false);
 const unknown = judgeCompatibility(null);
