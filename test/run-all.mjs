@@ -56,7 +56,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-admin.mjs': 40,
   'test-bubbles.mjs': 16,
   'test-chunk.mjs': 15,
-  'test-client.mjs': 193,
+  'test-client.mjs': 197,
   'test-compat.mjs': 15,
   'test-config.mjs': 56,
   'test-flow-auth.mjs': 43,

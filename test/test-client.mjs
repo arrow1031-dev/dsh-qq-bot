@@ -203,6 +203,49 @@ try {
   const renamedLoaded = await renamedRegistered.options.inject().loadConfig();
   check('改名后回退匹配成功', renamedLoaded.ok === true && renamedLoaded.revision === 3, JSON.stringify(renamedLoaded).slice(0, 140));
 
+  console.log('\n3c. 模型目录接口：DSH 0.3 的 remote.models.catalog 与老版本回退');
+  {
+    const originalGet = slotsCtx.get;
+    try {
+      let modelsCalls = 0;
+      let legacyCalls = 0;
+      slotsCtx.get = (name) => {
+        if (name === 'remote.settings') return fakeSettingsApi;
+        if (name === 'remote.models') return { catalog: async () => { modelsCalls += 1; return { ok: true, value: { groups: [{ id: 'deepseek-official', name: 'DeepSeek', models: [{ id: 'deepseek-chat', name: 'DeepSeek Chat' }] }] } }; } };
+        if (name === 'remote.session') return { modelCatalog: async () => { legacyCalls += 1; return { ok: true, value: { groups: [{ id: 'legacy', name: 'Legacy', models: [] }] } }; } };
+        return undefined;
+      };
+      const modern = await faces.loadModelCatalog();
+      check('DSH 0.3 优先调用 remote.models.catalog', modern.ok === true && modern.value.groups[0].id === 'deepseek-official' && modelsCalls === 1 && legacyCalls === 0, JSON.stringify({ modern, modelsCalls, legacyCalls }).slice(0, 220));
+
+      slotsCtx.get = (name) => {
+        if (name === 'remote.settings') return fakeSettingsApi;
+        if (name === 'remote.session') return { modelCatalog: async () => { legacyCalls += 1; return { ok: true, value: { groups: [{ id: 'legacy', name: 'Legacy', models: [] }] } }; } };
+        return undefined;
+      };
+      const legacy = await faces.loadModelCatalog();
+      check('没有 remote.models 时回退 remote.session.modelCatalog（老版本 DSH）', legacy.ok === true && legacy.value.groups[0].id === 'legacy' && legacyCalls === 1, JSON.stringify({ legacy, legacyCalls }).slice(0, 220));
+
+      slotsCtx.get = (name) => {
+        if (name === 'remote.settings') return fakeSettingsApi;
+        if (name === 'remote.session') return {};
+        return undefined;
+      };
+      const missing = await faces.loadModelCatalog();
+      check('模型目录接口缺失时返回错误结果而不抛错', missing.ok === false && typeof missing.error === 'string' && missing.error.length > 0, JSON.stringify(missing));
+
+      slotsCtx.get = (name) => {
+        if (name === 'remote.settings') return fakeSettingsApi;
+        if (name === 'remote.models') return { catalog() { throw new Error('catalog boom'); } };
+        return undefined;
+      };
+      const syncThrow = await faces.loadModelCatalog();
+      check('remote.models.catalog 同步抛错时被转成错误结果（不炸设置页）', syncThrow.ok === false && String(syncThrow.error).includes('catalog boom'), JSON.stringify(syncThrow));
+    } finally {
+      slotsCtx.get = originalGet;
+    }
+  }
+
   console.log('\n4. 真实渲染一次（走完异步加载）');
   // 设置页模板：字段定义现在住在 lib/**/*-set.json 里，由服务端组装后下发。
   // 测试直接用同一份组装结果，避免测试自己维护一份会过期的字段表。

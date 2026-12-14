@@ -1,3 +1,15 @@
+## 0.14.7 —— 修复 DSH 0.3 下设置页整块空白（模型目录接口变更）（2026-12-15）
+
+- **修复插件详情页配置区不加载内容（用户可感知）**：DSH 0.2.3 / 0.3 把模型目录从
+  `remote.session.modelCatalog()` 迁到 `remote.models.catalog()`；旧调用同步抛 `TypeError`，
+  会把整个 `plugins.bundle.config` 插槽炸成空白。客户端现在优先走 `remote.models.catalog()`，
+  老版本 DSH 自动回退 `remote.session.modelCatalog()`；两者都不可用时显示提示并退回手动填写，
+  不再影响其它字段渲染。
+- **同步调用异常不再炸设置页**：`loadConfig` / `saveConfig` / `loadModelCatalog` / `probeMoli`
+  等注入面调用统一收进 Promise 错误路径，单个 Remote 方法缺失或同步抛错只影响对应区块。
+- **测试**：新增 4 项模型目录接口回归用例（DSH 0.3 新接口、老版本回退、接口缺失、同步抛错）；
+  52 个套件 / 2193 项全部通过。
+
 ## 0.14.6 —— 声明支持 DSH 0.3，修复新版路由鉴权（2026-12-15）
 
 - **DSH 兼容范围更新**：`>= 0.2.0-rc.2 < 0.4.0`（`engines.dsh`、`dsh.compatibility.dsh`、`lib/shared/compat.js` 三处同步）。
