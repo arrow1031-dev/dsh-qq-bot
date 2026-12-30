@@ -12,6 +12,10 @@ import {
   summarizeSegments,
   summarizeHistoryMessage,
 } from '../lib/message/codec.js';
+import { segmentsToText, summarizeSegments as inboundSummarizeSegments } from '../lib/message/segments.mjs';
+import { summarizeSegments as proactiveSummarizeSegments, normalizeMessages } from '../lib/session/proactive.js';
+import { summarizeHistoryMessage as runtimeSummarizeHistoryMessage } from '../lib/tools/runtime.js';
+import { createTurnRuntime } from '../lib/gateway/turn-runtime.js';
 
 let pass = 0;
 let fail = 0;
@@ -110,6 +114,97 @@ console.log('\n6. summarizeSegments / summarizeHistoryMessage');
   check('summarizeHistoryMessage 优先 message 段数组（history 风格）', summarizeHistoryMessage({ message: [{ type: 'text', text: 'x' }, { type: 'reply', data: {} }, { type: 'file', data: { name: 'a.txt' } }] }) === 'x[回复][文件:a.txt]');
   check('summarizeHistoryMessage 无段数组退回 raw_message', summarizeHistoryMessage({ raw_message: 'raw' }) === 'raw');
   check('summarizeHistoryMessage 非法输入返回空串', summarizeHistoryMessage(null) === '' && summarizeHistoryMessage({}) === '' && summarizeHistoryMessage({ message: 123, raw_message: 456 }) === '');
+}
+
+console.log('\n7. 生产接线等价（R3：segments / proactive / tools-runtime / turn-runtime）');
+{
+  const segs = [
+    { type: 'text', data: { text: 'a' } },
+    { type: 'at', data: { qq: 'all' } },
+    { type: 'at', data: { qq: '123' } },
+    { type: 'image', data: {} },
+    { type: 'file', data: { name: 'r.pdf' } },
+    { type: 'reply', data: { id: 1 } },
+    { type: 'face', data: {} },
+    { type: 'mface', data: {} },
+    { type: 'record', data: {} },
+    { type: 'video', data: {} },
+    { type: 'forward', data: {} },
+    { type: 'json', data: {} },
+    { type: 'xml', data: {} },
+    { type: 'poke', data: {} },
+    { type: 'mystery', data: { text: '?' } },
+  ];
+  const legacy = 'a@全体成员 @123 [图片][文件:r.pdf][表情][表情][语音][视频][合并转发][卡片消息][卡片消息][戳一戳]?';
+  check('segmentsToText 与 renderParts(model) 逐字一致且保持既有导出语义',
+    segmentsToText(segs) === legacy && segmentsToText(segs) === renderParts(segs, { style: 'model' }), segmentsToText(segs));
+  const inbound = inboundSummarizeSegments(segs);
+  check('segments.mjs summarizeSegments 归一对象语义不变（text 走统一渲染）',
+    inbound.text === legacy && inbound.images === 1 && inbound.imageUrls.length === 0
+    && inbound.mentions.length === 2 && inbound.replyTo === 1,
+    JSON.stringify(inbound));
+  check('proactive.summarizeSegments 即 codec.summarizeSegments',
+    proactiveSummarizeSegments === summarizeSegments);
+  const normalized = normalizeMessages([{
+    message_id: 1, time: 10, user_id: 2, sender: { nickname: '甲' },
+    message: [{ type: 'text', data: { text: '你好' } }, { type: 'at', data: { qq: '123' } }, { type: 'image', data: {} }],
+  }], null);
+  check('proactive.normalizeMessages 用统一摘要（内联不插空格、at/image 标签一致）',
+    normalized.length === 1 && normalized[0].text === '你好@123[图片]', JSON.stringify(normalized));
+  check('tools/runtime.summarizeHistoryMessage 即 codec.summarizeHistoryMessage',
+    runtimeSummarizeHistoryMessage === summarizeHistoryMessage);
+  check('tools/runtime 历史摘要保留各段类型与 raw_message 回退',
+    runtimeSummarizeHistoryMessage({ message: [
+      { type: 'text', data: { text: 'x' } },
+      { type: 'reply', data: {} },
+      { type: 'at', data: { qq: 'all' } },
+      { type: 'file', data: { name: 'a.txt' } },
+      { type: 'forward', data: {} },
+    ] }) === 'x[回复]@全体成员 [文件:a.txt][合并转发]'
+    && runtimeSummarizeHistoryMessage({ raw_message: 'raw' }) === 'raw');
+
+  // turn-runtime 的图片占位符标注走 codec：只消费 min(图片数, 出现次数)、
+  // 已转义的不消费、超出图片数的剩余字面 [图片] 转义为 \[图片]。
+  const sent = [];
+  const messages = [];
+  const agent = {
+    ctx: { get: () => undefined },
+    session: { deriveMessages: () => messages.slice() },
+    followup(message) {
+      messages.push({ id: message.id, role: 'user', content: message.content });
+      messages.push({ id: 'assistant-after-codec', role: 'assistant', content: [{ type: 'text', text: '好' }] });
+    },
+    whenIdle: async () => {},
+  };
+  const runtime = createTurnRuntime(new Proxy({
+    TAG: '[test] ',
+    getConfig: () => ({
+      verbose: false, perChatSession: true, protocol: 'onebot11', protocols: {},
+      persona: { enabled: false, name: '', text: '' },
+      reply: { maxChars: 1000, stylePrompt: '', firstTurnHint: '', imageHint: '', ackAfterMs: 0, ackText: '', interim: false, contextHeader: true },
+      proactive: {}, auth: { owners: ['1'] },
+    }),
+    getState: () => ({ stats: { errors: 0, replies: 0 } }),
+    ctx: { timeout: () => () => {} },
+    log: () => {}, logError: () => {},
+    describeError: (e) => String(e && e.message ? e.message : e),
+    sendReply: (frame, text) => sent.push(text),
+    adminApi: { TIER_LABEL: {}, resolveAuthority: async () => ({ tier: 'owner', owner: true, sources: [] }) },
+    describeImages: async () => ({ error: '', ownNames: ['abc.png'], replyNames: [], paths: [], descriptions: [{ name: 'abc.png', text: '一只猫', isOwn: true }], imageBlocks: [] }),
+    buildPersonaHint: () => '',
+    sanitizeDisplayName: (s) => String(s === undefined || s === null ? '' : s),
+    summarizeTurnReason: () => '',
+    streamBridge: { push() {}, end: async () => null, cancel() {} },
+    uid: () => 'qqmsg-codec-wiring',
+    storage: { imageCacheDir: () => '/tmp/qq-codec-test-images', isInside: () => false, subdir: () => '/tmp', removeTree: async () => {} },
+  }, { get: (target, key) => (key in target ? target[key] : () => undefined) }));
+  const entry = { queue: Promise.resolve(), generation: 1, turns: 0, sessionId: 'codec-wiring', agent };
+  await runtime.runTurn(entry, { message_type: 'group', group_id: '123', user_id: '1' }, '看\\[图片]和[图片]还有[图片]', 1, true, false, { userId: '1', groupId: '123', tier: 'owner', owner: true, sources: [] });
+  const userMsg = messages.find((m) => m.role === 'user');
+  const text = userMsg === undefined ? '' : String(userMsg.content[0].text);
+  check('turn-runtime 占位符标注走 codec（转义不消费、标注首图、剩余字面转义）',
+    text.includes('看\\[图片]和[图片<abc.png>]还有\\[图片]'),
+    JSON.stringify(text.slice(0, 240)));
 }
 
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');

@@ -423,15 +423,14 @@ try {
   let settingsBody = null;
   try { settingsBody = JSON.parse(settingsRes.body); } catch { settingsBody = null; }
   check('模板路由回 200 且是合法 JSON', settingsRes.status === 200 && settingsBody !== null, String(settingsRes.status));
-  // update 只是「有没有新版本」的状态（版本号/兼容位），不含任何用户配置值。
   // 白名单是「这个路由只回这几样、绝不夹带用户配置」的护栏。加字段必须同步这里——
   // gateSecurityFields 只含字段名（不含值），与 sources 同级，可以放行。
   // searchOrder 是「网络搜索」卡片的排序表数据：默认优先级 / 上限 / 可选后端目录 / 展示名。
   // 它同样不含任何用户配置值（只有编译期常量与注册表里的 provider id），与 sources 同级放行。
-  check('模板路由不回用户配置（模板 + 来源 + 更新状态 + 保护面字段名 + 搜索后端目录）',
+  check('模板路由不回用户配置（模板 + 来源 + 保护面字段名 + 搜索后端目录）',
     settingsBody !== null
-      && Object.keys(settingsBody).sort().join(',') === 'fields,gateSecurityFields,ok,searchOrder,sources,tabs,update'
-      && (settingsBody.update === null || typeof settingsBody.update === 'object')
+      && Object.keys(settingsBody).sort().join(',') === 'fields,gateSecurityFields,ok,searchOrder,sources,tabs'
+      && !('update' in settingsBody)
       && Array.isArray(settingsBody.gateSecurityFields)
       && Object.keys(settingsBody.gateSecurityFields).length === settingsBody.gateSecurityFields.length,
     settingsBody === null ? '' : Object.keys(settingsBody).join(','));
@@ -548,10 +547,10 @@ try {
   check('输出风格与回复格式挂成 agent 级 system prompt（图片提示改为按需动态注入，不再静态常驻）',
     styleNames.includes('qq:output-style') && styleNames.includes('qq:reply-hints') && !styleNames.includes('qq:image-hint'),
     JSON.stringify(styleNames));
-  check('系统提示段顺序固定：风格 100 → 回复格式 110',
+  check('系统提示段顺序固定：风格 70 → 回复格式 80（避开宿主 100 撞号）',
     styleSections.length === 2 && styleSections.every((s) => {
-      if (s.name === 'qq:output-style') return s.order === 100;
-      if (s.name === 'qq:reply-hints') return s.order === 110;
+      if (s.name === 'qq:output-style') return s.order === 70;
+      if (s.name === 'qq:reply-hints') return s.order === 80;
       return false;
     }),
     JSON.stringify(styleSections.map((s) => s.name + '@' + s.order)));

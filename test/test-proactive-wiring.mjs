@@ -11,7 +11,6 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { createProactiveSurface } from '../lib/gateway/proactive-surface.js';
 import { createTurnRuntime } from '../lib/gateway/turn-runtime.js';
-import { createHostPersonaReader, pickPersonaText, HOST_PERSONA_SECTION } from '../lib/gateway/host-persona.js';
 import { boundNoticeSummary, buildProactiveStrategyText, createNoticeKinds, normalizeNoticeReply } from '../lib/session/notice-kinds.js';
 
 let pass = 0;
@@ -93,48 +92,7 @@ console.log('\n4. 依赖齐了就不再报缺');
   check('依赖齐时没有缺依赖告警', errors.length === 0, JSON.stringify(errors));
 }
 
-console.log('\n5. 宿主人格段：只认 soul:persona');
-{
-  const assembly = {
-    sections: [
-      { name: 'deployment:system', text: '你是助手' },
-      { name: 'deployment:persona', text: '宿主人设（不取）' },
-      { name: 'deployment:persona-prefix', text: '前缀人设（不取）' },
-      { name: 'soul:memory', text: '大量记忆内容（不取）' },
-      { name: 'soul:persona', text: '鲸鱼娘女仆' },
-      { name: 'tools:list', text: '工具清单（不取）' },
-    ],
-  };
-  const text = pickPersonaText(assembly);
-  check('取到 soul:persona', text === '鲸鱼娘女仆', text);
-  check('不掺别的段（人设 / 记忆 / 工具）', !text.includes('宿主人设') && !text.includes('前缀人设') && !text.includes('大量记忆内容') && !text.includes('工具清单'), text);
-  check('段顺序无关（排在后面也能取到）', pickPersonaText({ sections: [{ name: 'soul:persona', text: '甲' }, { name: 'x', text: '乙' }] }) === '甲');
-  check('没有该段时返回空串', pickPersonaText({ sections: [{ name: 'deployment:persona', text: '宿主人设' }] }) === '');
-  check('异常入参不炸', pickPersonaText(null) === '' && pickPersonaText({}) === '');
-  check('段名常量是 soul:persona', HOST_PERSONA_SECTION === 'soul:persona');
-}
-
-console.log('\n6. 读取器：缺服务 / 求值抛错 都降级成空串');
-{
-  const noService = createHostPersonaReader({ getSystemPrompt: () => undefined });
-  check('没有 systemPrompt 服务时返回空串', (await noService(null)) === '');
-
-  const throwing = createHostPersonaReader({
-    getSystemPrompt: () => ({ assemble: async () => { throw new Error('boom'); } }),
-    log: () => {},
-  });
-  check('assemble 抛错时返回空串（不把主动发言搞挂）', (await throwing(null)) === '');
-
-  let seenAgent = 'unset';
-  const ok = createHostPersonaReader({
-    getSystemPrompt: () => ({ assemble: async (context) => { seenAgent = context && context.agent; return { sections: [{ name: 'soul:persona', text: '鲸鱼娘' }] }; } }),
-  });
-  const agent = { id: 'agent-1' };
-  const text = await ok(agent);
-  check('把 agent 交给宿主求值', seenAgent === agent && text === '鲸鱼娘', String(text));
-}
-
-console.log('\n7. 主动发言不再拼表情包：正文与配图都归 agent 回合');
+console.log('\n5. 主动发言不再拼表情包：正文与配图都归 agent 回合');
 {
   const callStart = pluginSrc.indexOf('createProactiveSurface({');
   const callBlock = callStart < 0 ? '' : pluginSrc.slice(callStart, pluginSrc.indexOf('});', callStart));
@@ -152,7 +110,7 @@ console.log('\n7. 主动发言不再拼表情包：正文与配图都归 agent �
   check('描述里限制一次一张', /一次最多一张，别刷屏/.test(toolsSrc), '');
 }
 
-console.log('\n8. 主动发言走会话通知（NoticeKind + NoticeService）：source.form=notice、summary≤120、不冒充用户');
+console.log('\n6. 主动发言走会话通知（NoticeKind + NoticeService）：source.form=notice、summary≤120、不冒充用户');
 {
   const kinds = createNoticeKinds();
   const proactiveKind = kinds.get('proactive');
@@ -187,7 +145,7 @@ console.log('\n8. 主动发言走会话通知（NoticeKind + NoticeService）：
   check('turn-runtime 不再导出 runProactiveTurn 旁路（通知回合归 TurnRunner）', typeof rt.runProactiveTurn === 'undefined' && typeof rt.runTurn === 'function');
 }
 
-console.log('\n9. 行为：一次真实 tick 吃掉 getSessionApi 与 runNoticeTurn 两个依赖');
+console.log('\n7. 行为：一次真实 tick 吃掉 getSessionApi 与 runNoticeTurn 两个依赖');
 {
   // 让 surface 真跑一次 tick：取历史 → 确定性闸门 → 取群会话 → 调 runNoticeTurn。
   // 两个依赖任何一个键名接错，这里都拿不到「已发言」的结果。

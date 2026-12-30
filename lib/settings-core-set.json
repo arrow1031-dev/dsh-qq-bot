@@ -621,23 +621,12 @@
     },
     {
       "path": [
-        "updateCheck",
-        "enabled"
-      ],
-      "label": "探测新版本（设置页提示）",
-      "kind": "bool",
-      "hint": "启动后最多 6 小时拉一次 npm registry；只提示，不自动升级",
-      "tab": "advanced",
-      "subtab": "session"
-    },
-    {
-      "path": [
         "reply",
         "imageHint"
       ],
-      "label": "图片提示（QQ 会话专用的系统提示）",
+      "label": "图片提示（QQ 会话专用；带图步骤按需注入）",
       "kind": "multiline",
-      "hint": "说明图片清单怎么读（[图片<文件名>] / [被回复消息的图片] / [图片文件]）、什么时候该反搜、别凭空猜。挂成 agent 级 system prompt 每轮生效；留空 = 不注入，此时会退回把同一段话塞进带图片的那条消息里。",
+      "hint": "说明图片清单怎么读（[图片<文件名>] / [被回复消息的图片] / [图片文件]）、什么时候该反搜、别凭空猜。仅在本步消息真的带图时经 agent/pre-step 追加一条 snapshot 注入（纯文字回合零注入、按消息去重、读当前配置热更新）；留空 = 不注入，此时会退回把同一段话塞进带图片的那条消息里。",
       "placeholder": "（留空 = 不注入，改用消息内的提示）",
       "tab": "advanced",
       "subtab": "session"

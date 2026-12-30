@@ -2,7 +2,7 @@
 /**
  * 路由接线层自测：`node test-routes-glue.mjs`
  *
- * 守的是 createRouteGlue 把 qqBind / updateChecker / routeGuard / 路由依赖接起来的行为：
+ * 守的是 createRouteGlue 把 qqBind / routeGuard / 路由依赖接起来的行为：
  *   - 挂载时把 webServer 就绪的 deps 交给 ROUTE_MOUNTS（boundAppId 去空白、搜索后端目录、
  *     表情包状态、qqMsgRootSync）；
  *   - 搜索后端目录 = 内置免 Key 多引擎 + web seam 注册表（去重、去空 id、缺服务时只给内置）；
@@ -52,7 +52,7 @@ function makeHarness(overrides = {}) {
   };
   const injectCalls = [];
   const cfg = overrides.cfg === undefined
-    ? { protocols: { qqOfficial: { appId: '  APP  ', appSecret: 'secret' } }, updateCheck: { enabled: false } }
+    ? { protocols: { qqOfficial: { appId: '  APP  ', appSecret: 'secret' } } }
     : overrides.cfg;
   let currentCfg = cfg;
   const callerCtx = {
@@ -76,7 +76,6 @@ function makeHarness(overrides = {}) {
     getState: () => ({ dsh: { version: '0.4.0-rc.1' } }),
     setConfig: (next) => { currentCfg = next; },
     writeSettingsPatch: async (patch) => ({ ok: true, patch }),
-    packageUrl: new URL('../lib/gateway/plugin.js', import.meta.url).href,
     resolveConfig: () => ({ protocols: { qqOfficial: { appId: 'NEXT' } } }),
     sticker: { status: async () => ({ total: 0 }), startRebuild: () => ({ started: true }) },
     qqMsgRootSync: () => '/fake/QQ_msg',
@@ -88,7 +87,7 @@ console.log('1. 工厂产物与挂载接线');
 {
   const ref = { value: null };
   const { glue, routes, injectCalls } = makeHarness({ disposerRef: ref });
-  check('导出 qqBind / updateChecker / routeGuard', glue.qqBind && typeof glue.qqBind.state === 'function' && glue.updateChecker && typeof glue.updateChecker.check === 'function' && typeof glue.routeGuard === 'function');
+  check('导出 qqBind / routeGuard（返回面只含这两项）', glue.qqBind && typeof glue.qqBind.state === 'function' && typeof glue.routeGuard === 'function' && Object.keys(glue).sort().join(',') === 'qqBind,routeGuard');
   check('等 webServer 服务就绪（inject ["webServer"]）', JSON.stringify(injectCalls) === JSON.stringify([['webServer']]), JSON.stringify(injectCalls));
   check('挂载了全部六条路由', routes.size === 6 && routes.has('/dsh-qq-bot/bind') && routes.has('/dsh-qq-bot/settings') && routes.has('/dsh-qq-bot/sticker'), JSON.stringify([...routes.keys()].sort()));
   check('effect 返回 disposer', typeof ref.value === 'function');
@@ -96,7 +95,7 @@ console.log('1. 工厂产物与挂载接线');
   check('disposer 注销全部路由', routes.size === 0);
 }
 
-console.log('2. 设置页模板路由：搜索后端目录 + 更新状态 + 闸门保护面');
+console.log('2. 设置页模板路由：搜索后端目录 + 闸门保护面');
 {
   const ref = { value: null };
   const { routes } = makeHarness({ disposerRef: ref });
@@ -107,7 +106,7 @@ console.log('2. 设置页模板路由：搜索后端目录 + 更新状态 + 闸�
   const ids = json.searchOrder.backends.map((b) => b.id);
   check('设置路由带 Peer 放行并返回模板', res.out.status === 200 && json.ok === true, res.out.body.slice(0, 120));
   check('搜索后端目录 = 内置 + web 注册表（去重去空）', JSON.stringify(ids) === JSON.stringify(['dsh-qq-bot-free', 'provA', 'provB']), JSON.stringify(ids));
-  check('更新状态来自注入的 updateChecker（enabled=false 不联网）', json.update && json.update.enabled === false, JSON.stringify(json.update));
+  check('设置模板不再下发 update 字段', !('update' in json), JSON.stringify(json));
   check('附带保护面字段名列表', Array.isArray(json.gateSecurityFields) && json.gateSecurityFields.length > 0);
 }
 
@@ -146,7 +145,7 @@ console.log('4. 搜索后端目录的降级与 boundAppId 空值');
   const ids2 = JSON.parse(res2.out.body).searchOrder.backends.map((b) => b.id);
   check('注册表遍历抛错时降级为只列内置后端', JSON.stringify(ids2) === JSON.stringify(['dsh-qq-bot-free']), JSON.stringify(ids2));
 
-  const r3 = makeHarness({ disposerRef: ref, cfg: { protocols: { qqOfficial: { appId: '   ' } }, updateCheck: { enabled: false } } });
+  const r3 = makeHarness({ disposerRef: ref, cfg: { protocols: { qqOfficial: { appId: '   ' } } } });
   const res3 = makeRes();
   await r3.routes.get('/dsh-qq-bot/bind').handler(makeReq('GET', '/dsh-qq-bot/bind'), res3, { peer: 'owner' });
   check('纯空白 appId 视作未绑定（空串）', JSON.parse(res3.out.body).appId === '', res3.out.body);

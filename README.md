@@ -10,7 +10,7 @@
 
 [![release](https://img.shields.io/npm/v/@sputnikzaychik/dsh-qq-bot?style=flat-square&label=release&color=6f83ff)](https://www.npmjs.com/package/@sputnikzaychik/dsh-qq-bot)
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.4.0--0%20%3C0.5.0--0-8b5cf6?style=flat-square)](#版本支持政策)
-[![tests](https://img.shields.io/badge/tests-3531%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
+[![tests](https://img.shields.io/badge/tests-3633%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
 [![node](https://img.shields.io/badge/node-%E2%89%A522.6-339933?style=flat-square)](https://nodejs.org/)
 [![license](https://img.shields.io/badge/license-MIT-536990?style=flat-square)](LICENSE)
 
@@ -119,7 +119,7 @@ dsh --profile web --dump-config
 | 看图 | 识图模型留空（默认）时图片作为附件直接提交进会话，由会话模型自己看图，文本里标注图片文件名；显式填了识图模型则先识别再并入回答；群内近期图片由 AI 按需自取（不硬塞上下文） |
 | 表情包 | 本地目录即图库（子目录 = 系列），`index.json` 索引 + AI 自动打标；`qq_sticker` 按标签挑一张发到当前会话 |
 | 文件发送（官方协议） | `qq_send_file` 把工作区里的方案 / 报告 / 表格 / 截图直接发成 QQ 文件；仅拥有者可用，群里要的也只私发你本人；工作区外或内容敏感要先审批 |
-| 主动发言（可选） | 到点看一眼群里聊什么，自己决定要不要接话；判断与发言可分用两个模型，可复用 `dsh-soul-md` 的人格 |
+| 主动发言（可选） | 到点看一眼群里聊什么，投递会话通知由常规回合决定要不要接话；可选单独指定发言阶段模型，复用会话人格与系统提示 |
 | 流程授权（可选） | 子代理 / 队友 / 工作流 / 第三方抓取（`moli_fetch`）被拦下时，私聊回一次 6 位动态码才放行；QQ 官方机器人没有动态码链路，改成私聊点「允许一次 / 拒绝」按钮卡（dsh 自己的审批也可这样转过来） |
 | 人格 | 每个 QQ 会话可套自定义人格，或指定专属 agent preset |
 
@@ -207,7 +207,7 @@ AI 自动打标只处理新增/内容变动的图；发送有闸门（概率 / �
 ## 开发与构建
 
 ```sh
-node test/run-all.mjs   # 全量自测（81 套件；套件失败会自动重试一次并标注）
+node test/run-all.mjs   # 全量自测（84 套件；套件失败会自动重试一次并标注）
 npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物）
 ```
 
@@ -218,7 +218,7 @@ npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物
 
 | 文档 | 内容 |
 | --- | --- |
-| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（81 套件 / 3531 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
+| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（84 套件 / 3633 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层图、模块职责、关键数据流、身份契约、已知边界 |
 | [USAGE.md](docs/USAGE.md) | 连接模式细节、权限与指令表、表情包图库、排错手册 |
 | [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.15.0 的完整演进 |

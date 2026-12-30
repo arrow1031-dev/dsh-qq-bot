@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（81 个套件 / 3531 项）
+## 2. 测试（84 个套件 / 3633 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -71,7 +71,7 @@ npm test                   # 同上
 | `test-interim.mjs` | 14 | 中间发言：最后一条留给结论、锚点丢了不重播 |
 | `test-msgid-cache.mjs` | 13 | 入站去重：首见/复见、TTL 过期、有界淘汰、空 id、重复不延 TTL |
 | `test-stream-bridge.mjs` | 20 | 官方 v2 私聊流式桥：增量合并、节流、done 收尾、失败停用、取消；shouldStream 能力判据（P2-1 后走 ProtocolCapabilities） |
-| `test-message-codec.mjs` | 36 | 入站消息编解码（P0-2）：renderParts 四种 style 内联保序、labelImagePlaceholders（只替换 min(图片数,出现次数) + 剩余文件名补尾 + 字面占位符转义）、摘要统一入口 |
+| `test-message-codec.mjs` | 43 | 入站消息编解码（P0-2 + R3 生产接线）：renderParts 四种 style 内联保序、labelImagePlaceholders（只替换 min(图片数,出现次数) + 剩余文件名补尾 + 字面占位符转义）、摘要统一入口；生产接线等价（segments.mjs `segmentsToText`/`summarizeSegments`、proactive 摘要转发、tools/runtime 历史摘要转发、turn-runtime 图片占位符标注） |
 | `test-outbound-placeholders.mjs` | 133 | 出站行内占位符（P0-2）：解析 / 复合别名 / 显式 #n 绑定 / FIFO / 转义 / 未绑定保留 / 能力降级（expandEntry / flattenBlocks）/ 保序切块不切开占位符；协议能力降级 |
 | `test-outbound-translator.mjs` | 192 | 出站信封 / 能力表 / 翻译器（P0-2）：行内占位符单帧保序、qq-official 标签降级/有序多帧、纯文本快路径逐字段等于旧 sendReply 帧、`[切]` 分条、超长切条不切开媒体、引用只首帧、延迟元数据 |
 | `test-target.mjs` | 42 | 目标与会话路由纯函数（P0-2）：targetOfFrame / targetOfEntry（回合快照，不读会被覆盖的 entry.groupId）/ routeOf（safeSessionId + perChatSession 归并） |
@@ -79,9 +79,9 @@ npm test                   # 同上
 | `test-outbound-wiring.mjs` | 27 | P1-1 出站收口接线：auth-flow 私聊提示、flow-delivery 产物上传/摘要、qq-approval 卡片与回执、tools qqbot send / qq_sticker / qq_send_file、adapter-supervision 退出把在途回执交 outbox.adapterDown |
 | `test-inline-placeholders.mjs` | 47 | 开放行内占位符端到端：reply-media 登记消费、文本+媒体单帧保序（onebot11/satori）、qq-official 默认标签降级与 inlineSequence 有序多帧、[切] 与媒体混发/转义/独立降级、流式遇媒体占位符自动关闭、模型提示段（动态读配置且稳定）、qq_sticker send=false 返回占位符 |
 | `test-image-hint-context.mjs` | 42 | 图片提示按需动态注入（P2-3）：`messageNeedsImageHint` 判定（image 块 / `[图片<name>]` / `[图片描述]` / `[被回复消息的图片]` / `[图片文件]`、裸 `[图片]` 不算）、snapshot 消息形态与闭合标签转义、纯文字零注入、带图一次/去重/新图再注入/配置热更新/留空不注入、无 `ctx.on` 回退内联与 `runTurn` 端到端 |
-| `test-flow-resume.mjs` | 46 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示注册契约（人格 / 风格 / 回复格式段的段名与 order、只注册一次、留空不注入、无服务静默跳过、失败不外抛），以及图片提示改为 agent/pre-step 按需钩子（不再静态段） |
+| `test-flow-resume.mjs` | 68 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示注册契约（人格 / 风格 / 回复格式段的段名与 order 60/70/80、只注册一次、留空不注入、无服务静默跳过、失败不外抛），人格/风格改 provider 函数后的配置热更新、与宿主 order 100 不撞号及相对顺序稳定，以及图片提示改为 agent/pre-step 按需钩子（不再静态段） |
 | `test-proactive.mjs` | 76 | 主动发言纯逻辑（时间窗、判据、去重、两段式、人格优先级、表情包关键词与发送方式） |
-| `test-proactive-wiring.mjs` | 39 | 主动发言接线与人格：依赖键名对账（getSessionApi / runNoticeTurn）、缺依赖启动即告警、`soul:persona` 只取人格段、NoticeKind/NoticeService 形态（source.form=notice、summary≤120、不冒充用户）、真实 tick 行为 |
+| `test-proactive-wiring.mjs` | 30 | 主动发言接线：依赖键名对账（getSessionApi / runNoticeTurn）、缺依赖启动即告警、NoticeKind/NoticeService 形态（source.form=notice、summary≤120、不冒充用户）、真实 tick 行为（R6：host-persona 死代码已删，其 9 条专属断言随模块移除） |
 | `test-proactive-round.mjs` | 62 | 主动发言回合端到端（P1-2 后）：确定性闸门 → 会话通知投递（notice）→ 常规回合 → OutboundService 出站；空回复/静默丢弃、超时取消残留回合、不再直调 ctx.llm.stream |
 | `test-notice-service.mjs` | 60 | SessionNoticeService + NoticeKind + TurnRunner 通知回合（P1-2）：form=notice / summary≤120 / kind≠user、wake/steer/next-step/silent 语义、dedupe/cancel、guest 身份隔离、超时 fail-closed、空回复/静默标记丢弃 |
 | `test-admin.mjs` | 40 | 权限 · 群管理 · 访客工具闸 |
@@ -100,14 +100,13 @@ npm test                   # 同上
 | `test-inbound-limits.mjs` | 21 | 入站限制（P0-5）：限流/队列/长度默认值与非法值回退、热更新即时生效、60s 滑动窗口计费、限流提示按会话 60s 去重 |
 | `test-model-pick.mjs` | 20 | 模型选择指令（P0-5）：/model show/models/set 文案与行为、可写接口切默认模型、只读接口落偏好文件、失败文案、实时前缀与 provider 截断 |
 | `test-model-router.mjs` | 23 | 模型路由自动检测：agentDefaultModel 优先 / llm 只读 / 都没有不假装；偏好文件 fallback |
-| `test-routes-glue.mjs` | 15 | 路由接线层（P0-5）：createRouteGlue 接 qqBind/updateChecker/routeGuard、搜索后端目录（内置 + web 注册表去重/降级）、boundAppId 去空白、Peer + 同源闸门 |
+| `test-routes-glue.mjs` | 15 | 路由接线层（P0-5）：createRouteGlue 接 qqBind/routeGuard、搜索后端目录（内置 + web 注册表去重/降级）、boundAppId 去空白、Peer + 同源闸门 |
 | `test-gateway-routes.mjs` | 33 | HTTP 路由统一挂载（P0-5）：ROUTE_MOUNTS 缺依赖跳过/注册失败回滚/逆序注销/日志、mountRoutesWhenReady 等 webServer 与 disposer、已挂路由 handler 鉴权与方法校验 |
 | `test-config.mjs` | 56 | 配置合并、volatile 还原、废弃键清理、`-conf.json` / `-set.json` 自动发现与护栏（组不存在 / 路径不存在 / 标签页不存在 / `priority` 非法 / 文件头 tab 也缺）、设置页分区顺序与字段继承 |
 | `test-http.mjs` | 31 | HTTP / 代理隧道 / IP 归一与公网判定 |
 | `test-websearch.mjs` | 88 | 多引擎搜索结果解析 / 后端优先级与降级 / 错误分类 / 取消语义 / 解析器对病态输入保持线性 / 覆盖率与 summary 判定 |
 | `test-guard-proxy.mjs` | 53 | 内网校验代理：CONNECT 与明文请求拒绝回环 / 元数据 / 私网 / IPv6 / 6to4 / Teredo / localhost；用「本地监听器 accept 计数 = 0」证明真的没有连过去（把判定改成一律放行必然变红），另覆盖上游代理链路与 403/502 语义分离、CONNECT 目标归一（尾点 / userinfo / 多冒号）、并发 start 去重、socks5 上游告警、拒绝后不崩、stop 后端口关闭、**解析失败在直连模式下必须拒绝（不再退化成盲连主机名）** |
 | `test-compat.mjs` | 18 | 运行时兼容自检 |
-| `test-update-check.mjs` | 19 | 上游新版本提示：range 判断、同版本/更旧不提示、不兼容标记、失败静默、缓存与开关、registry 回退、失败只缓存 5 分钟 |
 | `test-security.mjs` | 67 | 安全回归：帧 id 净化 / 越界复核 / 跨群重算 / 撤回绑群 / 出站公网判定与 F1 / 识图下载源码断言 / 凭据不进日志 / 路由闸门 fail-closed / 文档测试总数与基线一致 |
 | `test-history.mjs` | 20 | 聊天记录鉴权与定向 |
 | `test-session-id.mjs` | 5 | 会话 id 作用域回退（旧工作区会话不删、改用工作区限定 id） |
@@ -136,6 +135,10 @@ npm test                   # 同上
 | `test-tool-registry.mjs` | 32 | ToolRegistry：TOOL_SPECS 声明表（顺序/条件/日志文案）、按声明挂载与 when/skipLog、disposer 逆序注销幂等、registerToolManaged 三条注册路径（ready/inject/fallback）、createTools 导出形状 |
 | `test-route-registry.mjs` | 51 | HttpRouteRegistry：4 组 6 条路由声明表、guard 缺失 fail-closed 拒绝挂载、guard 统一包装与方法 405 文案、注册失败回滚与日志、disposer 逆序注销幂等、4 个 routes-*.js 行为/文案保持、readJsonBody |
 | `test-services-split.mjs` | 53 | P1-5 拆分模块单测：shared/{errors,logger}、gateway/{route-kit,runtime/context,host-services,workspace-service,gate-edit,reply-probe,adapter-events,valve-wiring,notice-wiring,media-services,messaging-stack} 与 config 门面兼容 |
+| `test-reply-context.mjs` | 41 | 引用上下文统一 API（R4）：探针参数（reply-probe 与 collectReplyContext 同口径）与缓存、同会话归属校验与并帧（图片先留/同会话才并正文与发送者）、引用块单行化防注入与截断、提示词图片附加段（被回复图片/图片文件/图片描述） |
+| `test-hot-reload.mjs` | 19 | 配置热更新接线（R5）：监听 loader/volatile-update、刷新配置/复核闸门/重排主动发言与清理、仅连接方式变化才先停旧适配器再 250ms 后起新（restarts 归零）、错误隔离与注册失败降级 |
+| `test-observability.mjs` | 21 | 可观测状态（R5）：outbox 回执/在途统计、会话通知计数与在途（过滤 dedupeKey/正文/摘要）、回合队列计数、列表截断与缺服务/抛错降级；qqbot status 新增 outbox/notices/queue 且既有 JSON 形状兼容 |
+| `test-composition.mjs` | 20 | 组合根基础装配（R6）：state 初始形状、uid、transportKey 只认连接字段、currentAdapterPath、stickerGate、废弃配置清理调度（挂起去重/失败记日志）、node 路径解析 |
 
 **手动联调**（假 OneBot 端口用常见默认值，不用真 QQ 号）：
 
@@ -238,7 +241,7 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
       bubbleGapMinMs: 500   # 气泡之间最短延迟
       bubbleGapMaxMs: 10000   # 气泡之间最长延迟；每段之间在这个区间里随机取
       officialMarkdown: true   # 官方协议下用 msg_type=2 发 markdown（只对 qq-official 生效；发送失败自动回退纯文本）
-      stylePrompt: "…"   # 输出风格提示：挂成 agent 级系统提示（每轮生效，只影响本插件的 QQ 会话）；留空即不注入
+      stylePrompt: "…"   # 输出风格提示：挂成 agent 级系统提示（只影响本插件的 QQ 会话）；留空即不注入
       imageHint: "…"   # 图片提示：按需动态注入（仅带图步骤经 agent/pre-step 追加一次 snapshot 消息，纯文字回合零注入；读当前配置热更新）；留空即不注入
     limits:
       perMinute: 20   # 每个（会话, 用户）每分钟最多驱动几个回合（防刷额度；超了回一句提示）
@@ -622,12 +625,13 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 | `lib/valve/security/` | 安全阀：`index.js` 门面 + `totp.js` `flow-auth.js` `flow-store.js` `history-auth.js` `owner-settings.js` `totp-cli.mjs` |
 | `lib/valve/tool/` | 工具阀：`index.js` 门面（名单 / 拦截 / 改闸门要码）+ `gate-guard.js` |
 | **网关层** | |
-| `lib/gateway/plugin.js` | Cordis 插件主体（composition root）：P1-5 起拆出 runtime/context、host-services、workspace-service、gate-edit、adapter-events、valve-wiring、messaging-stack 等装配件，apply 只做装配与生命周期 |
+| `lib/gateway/plugin.js` | Cordis 插件主体（composition root）：P1-5 起拆出 runtime/context、host-services、workspace-service、gate-edit、adapter-events、valve-wiring、messaging-stack 等装配件；R6 再抽 composition.js，apply ≤300 行、只做装配与生命周期 |
+| `lib/gateway/composition.js` / `reply-context.js` / `observability.js` | 组合根基础装配（state/uid/transportKey/adapterPath/stickerGate/清理调度/node 路径）/ 引用上下文统一 API（探针缓存、并帧、引用块、图片附加段）/ status 可观测快照（outbox·通知·队列计数，白名单投影） |
 | `lib/gateway/turn-text.js` | 无状态回合文本工具（人格段 / 配置脱敏 / 昵称清洗 / 失败原因 / id 归一），P3 2.4 第一阶段搬出 |
 | `lib/gateway/model-pick.js` | 模型选择：构建 `modelRouter` + `/model` 指令，依赖由插件注入 |
 | `lib/gateway/proactive-surface.js` | 主动发言排程与确定性闸门：不再直调 LLM/拼 trigger，到点经 NoticeService 投递 active notice（P1-2 重写） |
 | `lib/gateway/adapter-supervision.js` | 适配器监管：启动参数、子进程、写帧调度（小帧优先 / 大帧整帧不切分）、动作超时、重启退避（P3 2.4 第二阶段搬出） |
-| `lib/gateway/routes-glue.js` | 扫码绑定 / 版本探测 / 路由挂载接线（P3 2.4 第二阶段搬出） |
+| `lib/gateway/routes-glue.js` | 扫码绑定 / 路由挂载接线（P3 2.4 第二阶段搬出） |
 | `lib/gateway/flow-delivery.js` | 流程产物打包与投递（P3 2.4 第二阶段搬出） |
 | `lib/gateway/inbound-limits.js` | 入站限制：限流窗口 / 队列深度 / 长度 / 提示去重（P3 2.4 第三阶段搬出） |
 | `lib/gateway/auth-flow.js` | 授权与流程：私聊提示、动态码、`/auth` `/flow`、授权续跑（P3 2.4 第三阶段搬出） |
@@ -643,18 +647,18 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 | `lib/gateway/routes-defaults.js` / `routes-settings.js` | `GET /dsh-qq-bot/defaults`（默认值）与 `GET /dsh-qq-bot/settings`（设置页模板：标签页 + 字段）。都只回模板/常量，不含任何配置值 |
 | `lib/gateway/commands.js` | `/auth` `/flow` 解析、拦截判定、产物输入归一 |
 | **消息组装层** | |
-| `lib/message/` | 纯函数与小工厂：`chunk.js` 分条、`stream.js` 流式桥、`interim.js` 中间发言、`segments.mjs` 统一段（冻结）、`msgid-cache.js` 入站去重、`codec.js` 入站编解码（P0-2）、`outbound/`（信封 envelope / 行内占位符 placeholders / 能力表 capabilities / 翻译器 translator / 投递 outbox） |
+| `lib/message/` | 纯函数与小工厂：`chunk.js` 分条、`stream.js` 流式桥、`interim.js` 中间发言、`segments.mjs` 统一段（冻结，`segmentsToText` 转发 codec）、`msgid-cache.js` 入站去重、`codec.js` 入站编解码（P0-2，R3 已接生产：turn-runtime 占位符标注、tools/runtime 历史摘要、proactive 摘要、segments `segmentsToText` 转发）、`outbound/`（信封 envelope / 行内占位符 placeholders / 能力表 capabilities / 翻译器 translator / 投递 outbox） |
 | **工具层** | |
 | `lib/tools/index.js` / `registry.js` / `runtime.js` / `defs/*.js` | 工具门面 / ToolRegistry（`TOOL_SPECS` 声明式表 + disposer）/ 公共前置（回合快照、registerToolManaged、Moli 闸等）/ 11 个工具定义（qqbot、qqconfig、qqgroup、qq_websearch、qq_webfetch、qq_imgsearch、qq_history、qq_draw、qq_sticker、qqauth、qq_send_file） |
 | `lib/tools/` | `websearch.js` 组合搜索、`imgsearch.js` 反搜 + 图床、`imagegen.js` 生图、`moli.js` 引擎封装、`qr.js` 二维码编码器、`sticker.js` 表情包图库（扫描 / 哈希索引 / 自动打标）、`sticker-gate.js` 发送闸门、`send-file.js` 文件发送判定；同目录的 `*-conf.json`（默认值）/ `*-set.json`（设置页字段）归各自工具所有 |
 | **会话层** | |
-| `lib/session/session-service.js` / `manager.js` | SessionService（convos/entry 唯一 owner：路由/查找/回合作用域/flow 记账/引用收集/访客闸）与兼容门面 manager.js |
+| `lib/session/session-service.js` / `manager.js` | SessionService（convos/entry 唯一 owner：路由/查找/回合作用域/flow 记账/引用收集——委托 gateway/reply-context.js——/访客闸）与兼容门面 manager.js |
 | `lib/session/` | `turn-queue.js` 回合队列、`notice-service.js` + `notice-kinds.js` 会话通知与种类、`model-router.js` 模型选择、`workspace.js` 工作区门面（委托 StorageService）、`proactive.js` 主动发言纯逻辑、`session-archive.js` 归档召回 |
 | **平台接口层** | |
 | `lib/api/group-admin.js` | 群管理指令、三路权限、动态授权 |
 | `lib/api/authority.js` | AuthorityService：owners/superAdmins、speakerOf、owner 私聊/调用判据与历史鉴权辅助唯一实现（P1-4） |
 | `lib/api/group-actions.js` | 群管理动作表（动作 → 权限 + OneBot 请求构造），工具与指令共用 |
-| `lib/api/qq-bind.js` / `update-check.js` | 官方 Bot 扫码绑定状态机 / 上游版本探测 |
+| `lib/api/qq-bind.js` | 官方 Bot 扫码绑定状态机 |
 | **传输层** | |
 | `lib/transport/index.js` | 协议名 -> 适配器路径注册表（新增协议只改这里） |
 | `lib/transport/adapters/` | 协议适配器：onebot11 / onebot12 / satori / milky / qq-official / acid-uds（冻结区，零改动） |
@@ -674,7 +678,7 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 | `lib/client/settings.js` | 客户端半边（手写 bundle）：插件面板里的设置区，**纯渲染器**——字段与标签页由 `GET /dsh-qq-bot/settings` 下发。**模块 id 与插槽 key 必须等于 npm 包名**，设置命名空间仍是条目 id |
 | **其他** | |
 | `cordis.patch.yml` | bundle 补丁：把插件插入 profile 组合树（`id` 固定，`name` 跟包名走） |
-| `test/` | 81 个测试套件 + `mock-onebot.mjs`（零依赖 OneBot 11 模拟器）+ `dsh-tools-link.mjs`（给宿主编译期服务建临时链接） |
+| `test/` | 80 个测试套件 + `mock-onebot.mjs`（零依赖 OneBot 11 模拟器）+ `dsh-tools-link.mjs`（给宿主编译期服务建临时链接） |
 | `examples/dynamic-package-host.js` | 动态 Cordis Package 版（不装包也能在当前进程里试） |
 
 ## 9. 设计说明（踩过的坑）

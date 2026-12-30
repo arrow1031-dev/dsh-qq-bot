@@ -71,7 +71,6 @@ function fullDeps(overrides = {}) {
     sticker,
     guard: denyUnlessPeer,
     boundAppId: () => 'APP123',
-    update: { check: async () => ({ hasUpdate: false, current: '0.15.0' }) },
     listSearchBackends: () => [{ id: 'dsh-qq-bot-free' }, { id: 'provA' }],
     qqMsgRootSync: () => '/fake/QQ_msg',
     log: () => {},
@@ -113,7 +112,7 @@ console.log('2. 全部依赖齐：四组六条路由全部挂上');
     await settingsHandler(makeReq('GET'), resOk, { id: 'peer-1' });
     const json = JSON.parse(resOk.out.body);
     check('有 Peer 请求放行并返回模板', resOk.out.status === 200 && json.ok === true && Array.isArray(json.fields) && json.fields.length > 0 && Array.isArray(json.tabs));
-    check('模板携带 update 与 searchOrder.backends', json.update && json.update.hasUpdate === false && json.searchOrder && Array.isArray(json.searchOrder.backends) && json.searchOrder.backends.length === 2, JSON.stringify(json.searchOrder && json.searchOrder.backends));
+    check('模板携带 searchOrder.backends 且不再下发 update 字段', !('update' in json) && json.searchOrder && Array.isArray(json.searchOrder.backends) && json.searchOrder.backends.length === 2, JSON.stringify(json.searchOrder && json.searchOrder.backends));
     check('模板携带保护面字段名清单', Array.isArray(json.gateSecurityFields) && json.gateSecurityFields.length > 0);
     const res405 = makeRes();
     await settingsHandler(makeReq('POST'), res405, { id: 'peer-1' });

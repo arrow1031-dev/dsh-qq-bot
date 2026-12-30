@@ -98,9 +98,6 @@
       "baseMs": 1000,
       "maxMs": 30000
     },
-    "updateCheck": {
-      "enabled": true
-    },
     "logAdapterFrames": false,
     "proactive": {
       "enabled": false,

@@ -18,7 +18,7 @@ const suites = [
   'test-totp.mjs', 'test-totp-cli.mjs', 'test-qr.mjs', 'test-flow-auth.mjs', 'test-flow-store.mjs', 'test-flow-commands.mjs', 'test-flow-gate.mjs', 'test-flow-wiring.mjs', 'test-qq-approval.mjs', 'test-qq-send-file.mjs', 'test-interim.mjs',
   'test-security.mjs', 'test-guard-proxy.mjs', 'test-gate-guard.mjs', 'test-chunk.mjs', 'test-bubbles.mjs', 'test-msgid-cache.mjs', 'test-message-codec.mjs', 'test-outbound-placeholders.mjs', 'test-outbound-translator.mjs', 'test-outbox.mjs', 'test-outbound-wiring.mjs', 'test-target.mjs', 'test-qq-bind.mjs', 'test-stream-bridge.mjs', 'test-model-router.mjs',
   'test-adapter-onebot12.mjs', 'test-adapter-acid-uds.mjs', 'test-adapter-milky.mjs', 'test-adapter-satori.mjs', 'test-adapter-qq-official.mjs',
-  'test-valve-assembly.mjs', 'test-group-actions.mjs', 'test-qr-consistency.mjs', 'test-flow-resume.mjs', 'test-update-check.mjs', 'test-safety-fixes.mjs',
+  'test-valve-assembly.mjs', 'test-group-actions.mjs', 'test-qr-consistency.mjs', 'test-flow-resume.mjs', 'test-safety-fixes.mjs',
   // P0-5：覆盖薄弱模块的行为套件（artifact-collect / flow-delivery / inbound-limits / model-pick / routes-glue / mountHttpRoutes / imagemeta / moli）
   'test-artifact-collect.mjs', 'test-flow-delivery.mjs', 'test-inbound-limits.mjs', 'test-model-pick.mjs', 'test-routes-glue.mjs', 'test-gateway-routes.mjs', 'test-imagemeta.mjs', 'test-moli.mjs',
   // P1-3：会话服务与回合队列（SessionService / TurnQueue）
@@ -35,6 +35,8 @@ const suites = [
   'test-protocol-capabilities.mjs',
   // P2-2：StorageService / AdapterClient / ToolRegistry / HttpRouteRegistry 模块单测
   'test-storage.mjs', 'test-adapter-client.mjs', 'test-tool-registry.mjs', 'test-route-registry.mjs',
+  // R4/R5/R6：引用上下文统一 / 配置热更新接线 / 可观测状态 / 组合根基础装配
+  'test-reply-context.mjs', 'test-hot-reload.mjs', 'test-observability.mjs', 'test-composition.mjs',
 ];
 
 // 单套间超时：卡死的套间以前会让整个 CI 一起挂到 workflow 上限，看不出是谁卡住。
@@ -78,12 +80,13 @@ const SUITE_BASELINE = Object.freeze({
   'test-chunk.mjs': 15,
   'test-client.mjs': 197,
   'test-compat.mjs': 18,
+  'test-composition.mjs': 20,         // R6 新增
   'test-config.mjs': 56,
   'test-flow-auth.mjs': 43,
   'test-flow-commands.mjs': 49,
   'test-flow-delivery.mjs': 27,      // P0-5 新增
   'test-flow-gate.mjs': 16,
-  'test-flow-resume.mjs': 46,
+  'test-flow-resume.mjs': 68,   // R1/R2：补 persona/style provider 热更新与 order 不撞号断言
   'test-flow-store.mjs': 17,
   'test-flow-wiring.mjs': 23,
   'test-gate-guard.mjs': 32,
@@ -91,13 +94,14 @@ const SUITE_BASELINE = Object.freeze({
   'test-group-actions.mjs': 35,
   'test-guard-proxy.mjs': 53,
   'test-history.mjs': 20,
+  'test-hot-reload.mjs': 19,          // R5 新增
   'test-http.mjs': 31,
   'test-imagegen.mjs': 38,
   'test-imagemeta.mjs': 16,          // P0-5 新增
   'test-inbound-limits.mjs': 21,     // P0-5 新增
   'test-inline-placeholders.mjs': 47, // P1-4 新增（裸克隆 42：5 条工具断言需 dsh-tools）
   'test-interim.mjs': 14,
-  'test-message-codec.mjs': 36,
+  'test-message-codec.mjs': 43,
   'test-model-pick.mjs': 20,         // P0-5 新增
   'test-model-router.mjs': 23,
   'test-notice-service.mjs': 60,     // P1-2 新增
@@ -107,16 +111,18 @@ const SUITE_BASELINE = Object.freeze({
   'test-outbound-translator.mjs': 192,
   'test-outbox.mjs': 67,
   'test-outbound-wiring.mjs': 27,
+  'test-observability.mjs': 21,       // R5 新增
   'test-owner-settings.mjs': 60,
   // 本机实测 172；裸克隆 26 条 SKIP 由上面的跳过数抵掉。
   'test-plugin.mjs': 191,
   'test-protocol-capabilities.mjs': 43, // P2-1 新增
   'test-proactive-round.mjs': 62,
-  'test-proactive-wiring.mjs': 39,
+  'test-proactive-wiring.mjs': 30,    // R6：host-persona 死代码删除，去掉其专属 9 条断言
   'test-proactive.mjs': 76,
   'test-qq-approval.mjs': 57,
   'test-qq-send-file.mjs': 42,
   'test-qq-bind.mjs': 20,
+  'test-reply-context.mjs': 41,       // R4 新增
   'test-image-hint-context.mjs': 42, // P2-3 新增
   'test-qr-consistency.mjs': 10,
   'test-qr.mjs': 18,
@@ -138,7 +144,6 @@ const SUITE_BASELINE = Object.freeze({
   'test-totp-cli.mjs': 14,
   'test-totp.mjs': 43,
   'test-turn-queue.mjs': 36,
-  'test-update-check.mjs': 19,
   'test-valve-assembly.mjs': 27,
   'test-vision-service.mjs': 16,     // P1-4 新增
   'test-websearch.mjs': 88,
@@ -155,7 +160,7 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   'test-admin.mjs': 35,
   // 纯函数新套件（message-codec/outbound-placeholders/outbound-translator/target）不依赖 dsh-tools，
   // 裸克隆不会跳过断言；两套环境总数相同，同步登记以保持双表一致。
-  'test-message-codec.mjs': 36,
+  'test-message-codec.mjs': 43,
   'test-outbound-placeholders.mjs': 133,
   'test-outbound-translator.mjs': 192,
   'test-outbox.mjs': 67,
@@ -181,6 +186,11 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   'test-adapter-client.mjs': 42,
   'test-tool-registry.mjs': 32,
   'test-route-registry.mjs': 51,
+  // R4/R5/R6 新增套件同样是纯函数/假依赖，不依赖 @deepseek-ai/dsh-tools，双表数字相同。
+  'test-reply-context.mjs': 41,
+  'test-hot-reload.mjs': 19,
+  'test-observability.mjs': 21,
+  'test-composition.mjs': 20,
 });
 
 /** 套件自报的「N 通过 / M 失败」：捕获输出解析，用来交叉校验退出码。 */
@@ -197,7 +207,7 @@ function runSuite(file) {
   return new Promise((resolve) => {
     // 输出改成透传 + 同时抓一份文本：只看退出码是有盲区的——
     // 套件忘了 process.exit / 忘了 process.exitCode 时，断言全挂退出码仍是 0，
-    // 汇总照样记 PASS（test-update-check 就这样漏了整片回归）。
+    // 汇总照样记 PASS（历史上就有套件这样漏了整片回归）。
     // 所以这里额外解析套件自己打的「N 通过 / M 失败」，两者一起判。
     const child = spawn(process.execPath, [join(root, 'test', file)], { cwd: root });
     let captured = '';
