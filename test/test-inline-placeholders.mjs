@@ -225,7 +225,7 @@ console.log('\n7. 模型提示段：buildReplyHints 动态读配置且稳定（�
   const runtime = createTurnRuntime({ TAG: '[t]', getConfig: () => cfg11, ctx: { get: () => undefined }, getState: () => ({}), describeError: String });
   const agent = wire(makeAgent());
   check('ensureReplyHintsSection 挂上（返回 true）', runtime.ensureReplyHintsSection(agent) === true);
-  check('段名 qq:reply-hints、order 110、不插值', agent.ctx.sections[0].name === 'qq:reply-hints' && agent.ctx.sections[0].order === 110 && agent.ctx.sections[0].interpolate === false);
+  check('段名 qq:reply-hints、order 80、不插值', agent.ctx.sections[0].name === 'qq:reply-hints' && agent.ctx.sections[0].order === 80 && agent.ctx.sections[0].interpolate === false);
   check('text 是动态 provider 函数（读当前配置）', typeof agent.ctx.sections[0].text === 'function' && agent.ctx.sections[0].text() === buildReplyHints(cfg11));
   check('重复调用不重复挂段', runtime.ensureReplyHintsSection(agent) === true && agent.ctx.sections.length === 1);
   const noSp = { ctx: { get: () => undefined } };

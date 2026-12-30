@@ -950,13 +950,10 @@ try {
   await renderSettled();
   await clickTabN('基本');
 
-  // update 透传回归：服务端 routes-settings 一直在下发 update，但客户端 loadTemplate 曾只挑
-  // tabs/fields 把它丢掉 → applyTemplate 读到的 template.update 恒 undefined → UPDATE_INFO 恒 null
-  // → 「发现新版本」横幅永远不显示。
+  // update 字段已随新版本探测功能删除：loadTemplate 不再透传 update，哪怕服务端误发也不接。
   //
   // 关键在于**必须走真实的 faces.loadTemplate**（它内部 fetch 并做映射），
-  // 而不是在测试里直接构造 { ok:true, value:{...update} } —— 后者绕过了被修的那行，
-  // 把映射改回去也照样绿（我第一版就写成那样，变异验证抓出来了）。
+  // 而不是在测试里直接构造 { ok:true, value:{...} } —— 后者绕过了映射那行。
   {
     const realFetchForTemplate = globalThis.fetch;
     globalThis.fetch = async (url) => ({
@@ -972,9 +969,8 @@ try {
     let templateResult = null;
     try { templateResult = await faces.loadTemplate(); } finally { globalThis.fetch = realFetchForTemplate; }
     const value = (templateResult !== null && templateResult.ok === true) ? templateResult.value : null;
-    check('loadTemplate 把服务端的 update 一起带出来',
-      value !== null && value.update !== undefined && value.update !== null
-      && value.update.hasUpdate === true,
+    check('loadTemplate 不再透传 update 字段',
+      value !== null && value.update === undefined,
       JSON.stringify(value === null ? templateResult : Object.keys(value)));
     // SEC-12：保护面字段名也必须下发——客户端要靠它判断「这次是不是动了保护面、要不要码」。
     // 硬编码第二份清单是病根，所以这里只要求「服务端给了、客户端原样收下」。
