@@ -6,6 +6,7 @@
  */
 import {
   parseInline,
+  containsInlineMediaPlaceholder,
   escapeBoundLabels,
   unescapeBoundLabels,
   expandEntry,
@@ -350,6 +351,48 @@ console.log('\n12. 行末切消息占位符 [切] 解析（行中字面 / 转义
   check('flattenBlocks 跳过切分标记（不把 [切] 写进正文/段）', flatSplit.segments.every((s) => s.type === 'text') && flatSplit.text === '消息1消息2消息3' && flatSplit.degradations.length === 0);
   const escBound = escapeBoundLabels('甲[切]\n乙', ['切']);
   check('escapeBoundLabels 可转义 [切] 且可往返', escBound === '甲\\[切]\n乙' && unescapeBoundLabels(escBound) === '甲[切]\n乙');
+}
+
+console.log('\n13. HTML 风格 [/img/] / [/br/] 占位符（新语法 + 拦截丢弃）');
+{
+  const entries = [
+    { kind: 'image', label: '图片', data: { file: 'base64://DRAW' } },
+    { kind: 'sticker', label: '表情包', data: { file: 'base64://STICK' }, sticker: true },
+  ];
+  const r1 = parseInline('图[/img/]表情[/img#2/]', entries);
+  check('[/img/] 与 [/img#2/] 分别绑定绘图 image 与表情包 sticker',
+    r1.bound.length === 2 && r1.blocks[0].text === '图' && r1.blocks[1].type === 'image' && r1.blocks[1].data.file === 'base64://DRAW'
+      && r1.blocks[2].text === '表情' && r1.blocks[3].type === 'sticker' && r1.blocks[3].data.file === 'base64://STICK', json(r1.blocks));
+  const r2 = parseInline('表情[/img#2/]和[/img/]', entries);
+  check('显式编号与 FIFO 混用逆序也能各绑各的',
+    r2.bound.length === 2 && r2.blocks[1].type === 'sticker' && r2.blocks[1].data.file === 'base64://STICK'
+      && r2.blocks[3].type === 'image' && r2.blocks[3].data.file === 'base64://DRAW', json(r2.blocks));
+  const r3 = parseInline('上[/br/]下', []);
+  check('[/br/] 变成本气泡内换行（不依赖条目表、不拆消息）',
+    r3.lineBreaks === 1 && r3.blocks.length === 1 && r3.blocks[0].text === '上\n下' && r3.unresolved.length === 0, json(r3));
+  const r4 = parseInline('甲\\[/br/]乙', []);
+  check('转义 \\[/br/] 输出字面不换行', r4.lineBreaks === 0 && r4.blocks[0].text === '甲[/br/]乙', json(r4.blocks));
+  const r5 = parseInline('前[/img/]后', []);
+  check('未绑定的 [/img/] 被丢弃、不把占位符原样留下，正文保留',
+    r5.blocks.length === 1 && r5.blocks[0].text === '前后' && r5.unresolved.length === 1 && r5.unresolved[0].reason === 'suppressed_media_placeholder'
+      && !json(r5.blocks).includes('[/img/]'), json(r5));
+  const r6 = parseInline('A[/img/]B[/img/]C', [entries[0]]);
+  check('多写一个无对应条目的 [/img/]：第一张保留、多余 token 丢弃，文字不被拦',
+    r6.blocks.map((b) => b.type).join(',') === 'text,image,text' && r6.blocks[0].text === 'A' && r6.blocks[2].text === 'BC'
+      && r6.unresolved.length === 1, json(r6.blocks));
+  const fileOnly = [{ kind: 'file', label: '文件', data: { path: '/tmp/a' } }];
+  const r8 = parseInline('前[/图片/]后', fileOnly);
+  check('新语法媒体占位符绑定不到同类条目时整段 token 丢弃（不留字面）',
+    r8.blocks.length === 1 && r8.blocks[0].text === '前后' && r8.unresolved.length === 1, json(r8));
+  const r9 = parseInline('a[/img/]b[/img/]c', entries);
+  check('同标签多个 [/img/] 按 FIFO 各消费一次',
+    r9.blocks.map((b) => b.type).join(',') === 'text,image,text,sticker,text' && r9.bound.length === 2, json(r9.blocks));
+  check('containsInlineMediaPlaceholder 识别 [/img/]、[/img#2/] 与 [/br/]，转义不算',
+    containsInlineMediaPlaceholder('[/img/]') === true && containsInlineMediaPlaceholder('a[/img#2/]b') === true
+      && containsInlineMediaPlaceholder('[/br/]') === true && containsInlineMediaPlaceholder('\\[/img/]') === false);
+  const esc = escapeBoundLabels('a[/img/]b[/br/]', ['img', 'br']);
+  check('escapeBoundLabels/unescape 支持新语法 [/img/] [/br/] 往返',
+    esc === 'a\\[/img/]b\\[/br/]' && unescapeBoundLabels(esc) === 'a[/img/]b[/br/]', esc);
 }
 
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');

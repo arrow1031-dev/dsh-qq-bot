@@ -36,12 +36,12 @@
 
 ### 验证情况
 
- - **自动化测试 84 个套件 / 3671 项全部通过**（`npm test` = `node test/run-all.mjs`；CI 在 Node 22 / 24 双版本上跑）：
-  下面按关注点分组列出（与 [DEVELOPMENT.md](DEVELOPMENT.md) 的逐套件表 / `test/run-all.mjs` 的 `SUITE_BASELINE` 一致，**分组合计正好等于 3671**；那 84 行套件表相加同样等于总数）：
+ - **自动化测试 84 个套件 / 3689 项全部通过**（`npm test` = `node test/run-all.mjs`；CI 在 Node 22 / 24 双版本上跑）：
+  下面按关注点分组列出（与 [DEVELOPMENT.md](DEVELOPMENT.md) 的逐套件表 / `test/run-all.mjs` 的 `SUITE_BASELINE` 一致，**分组合计正好等于 3689**；那 84 行套件表相加同样等于总数）：
   - 协议适配器 395 项：OneBot 11 正向 24 ／ 反向 19（含半开回收）／ 适配器重连 11 ／ OneBot 12 30 ／ Satori 70 ／ Milky 83 ／ QQ 官方 128 ／ acid-uds 30
   - Host 插件端到端与客户端设置页 389 项：Host 插件端到端 192 项（假 ctx + 真适配器 + Config 契约 + 配置热更新 + 废弃配置清理 + 默认准入 fail-closed + 入站限流 + 点名判定与白名单次序 + 引用动态上下文注入 + 设置页路由与 DSH 0.4 Peer 鉴权闸门；能解析到 `@deepseek-ai/dsh-tools` 时跑满 192 条，裸克隆 166 条 + 26 条 SKIP）／ 客户端设置页 197 项
   - 消息基础 78 项：分条 15 ／ 气泡 16 ／ 中间发言 14 ／ 入站去重 13 ／ 流式桥接 20
-  - 消息编解码与统一出站 551 项：入站编解码 43 ／ 行内占位符 133 ／ 信封·能力表·翻译器 192 ／ 目标与会话路由 42 ／ outbox + OutboundService 67 ／ 出站收口接线 27 ／ 行内占位符端到端 47
+  - 消息编解码与统一出站 569 项：入站编解码 43 ／ 行内占位符 143 ／ 信封·能力表·翻译器 192 ／ 目标与会话路由 42 ／ outbox + OutboundService 67 ／ 出站收口接线 27 ／ 行内占位符端到端 55
   - 权限·群管理·安全 416 项：admin 40 ／ 群管理 35 ／ 闸门码判定 32 ／ AuthorityService 26 ／ 拥有者设置通道 60 ／ 安全小修回归 29 ／ 安全回归 67（SSRF 公网判定与 F1 ／ IPv6 映射写法 ／ 6to4 与 Teredo 内嵌 IPv4 ／ 识图下载源码断言 ／ 跨群与撤回绑群 ／ 凭据不进日志 ／ 路由闸门 fail-closed ／ 文档测试总数与基线一致）／ 历史消息鉴权 25 ／ 内网校验代理 53（含「本地监听器 accept 计数 = 0」判别力断言、上游代理链路、403/502 语义分离、解析失败必须拒绝）／ HTTP·代理隧道 31 ／ 运行时兼容自检 18
   - 配置与搜索 144 项：配置合并 56 ／ 多引擎搜索解析与后端编排 88
   - 媒体与工具 292 项：表情包图库 101 ／ 表情包闸门 25 ／ 生图引擎 38 ／ 图像元信息 16 ／ Moli 引擎封装 24 ／ 二维码编码器 18 ／ 客户端 QR 一致性 10 ／ 工具返回值清理 8 ／ 适配器写调度 10 ／ 文件发送判定 42
@@ -161,7 +161,7 @@ No source code from third-party projects was copied into this repository.
 | Tools verified | `qqbot` / `qqconfig` / `qqgroup` / `qq_websearch` / `qq_webfetch` / `qq_imgsearch` / `qq_history` / `qq_draw` / `qqauth` — all nine registered |
 
 - **Verification:** the browser settings page was **manually confirmed on a real device**.
-  **84 suites / 3671 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
+  **84 suites / 3689 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
   covering the six protocol adapters, the Host plugin (fake `ctx` + real adapter + Config contract + config hot reload),
   the settings page, the permission/group-management subsystem, HTTP/proxy, multi-engine search parsing, the image-gen
   engine, the sticker library, the message codec / outbound envelope + inline placeholders + translator + outbox

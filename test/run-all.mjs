@@ -99,7 +99,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-imagegen.mjs': 38,
   'test-imagemeta.mjs': 16,          // P0-5 新增
   'test-inbound-limits.mjs': 21,     // P0-5 新增
-  'test-inline-placeholders.mjs': 47, // P1-4 新增（裸克隆 43：4 条工具断言需 dsh-tools）
+  'test-inline-placeholders.mjs': 55, // P1-4 新增（裸克隆 50：5 条工具断言需 dsh-tools）
   'test-interim.mjs': 14,
   'test-message-codec.mjs': 43,
   'test-model-pick.mjs': 20,         // P0-5 新增
@@ -107,7 +107,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-notice-service.mjs': 62,     // P1-2 新增；+2：通知回合结算清理图片缓存
   'test-moli.mjs': 24,               // P0-5 新增
   'test-msgid-cache.mjs': 13,
-  'test-outbound-placeholders.mjs': 133,
+  'test-outbound-placeholders.mjs': 143,
   'test-outbound-translator.mjs': 192,
   'test-outbox.mjs': 67,
   'test-outbound-wiring.mjs': 27,
@@ -161,7 +161,7 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   // 纯函数新套件（message-codec/outbound-placeholders/outbound-translator/target）不依赖 dsh-tools，
   // 裸克隆不会跳过断言；两套环境总数相同，同步登记以保持双表一致。
   'test-message-codec.mjs': 43,
-  'test-outbound-placeholders.mjs': 133,
+  'test-outbound-placeholders.mjs': 143,
   'test-outbound-translator.mjs': 192,
   'test-outbox.mjs': 67,
   'test-outbound-wiring.mjs': 17,
@@ -177,7 +177,7 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   'test-authority.mjs': 26,
   'test-admission-pipeline.mjs': 35,
   'test-vision-service.mjs': 16,
-  'test-inline-placeholders.mjs': 43,
+  'test-inline-placeholders.mjs': 50,
   // P2-3 新套件是纯函数 + 假 agent，不依赖 dsh-tools，两套环境总数相同，同步登记。
   'test-image-hint-context.mjs': 43,
   // P2-2 新套件（storage / adapter-client / tool-registry / route-registry）全部是纯逻辑，

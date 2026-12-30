@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（84 个套件 / 3671 项）
+## 2. 测试（84 个套件 / 3689 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -72,16 +72,16 @@ npm test                   # 同上
 | `test-msgid-cache.mjs` | 13 | 入站去重：首见/复见、TTL 过期、有界淘汰、空 id、重复不延 TTL |
 | `test-stream-bridge.mjs` | 20 | 官方 v2 私聊流式桥：增量合并、节流、done 收尾、失败停用、取消；shouldStream 能力判据（P2-1 后走 ProtocolCapabilities） |
 | `test-message-codec.mjs` | 43 | 入站消息编解码（P0-2 + R3 生产接线）：renderParts 四种 style 内联保序、labelImagePlaceholders（只替换 min(图片数,出现次数) + 剩余文件名补尾 + 字面占位符转义）、摘要统一入口；生产接线等价（segments.mjs `segmentsToText`/`summarizeSegments`、proactive 摘要转发、tools/runtime 历史摘要转发、turn-runtime 图片占位符标注） |
-| `test-outbound-placeholders.mjs` | 133 | 出站行内占位符（P0-2）：解析 / 复合别名 / 显式 #n 绑定 / FIFO / 转义 / 未绑定保留 / 能力降级（expandEntry / flattenBlocks）/ 保序切块不切开占位符；协议能力降级 |
+| `test-outbound-placeholders.mjs` | 143 | 出站行内占位符（P0-2）：解析 / 复合别名 / 显式 #n 绑定 / FIFO / 转义 / 未绑定保留 / 能力降级（expandEntry / flattenBlocks）/ 保序切块不切开占位符；HTML 风格 `[/img/]` / `[/img#n/]` / `[/br/]` 新语法、绘图与表情包混排绑定、未绑定新语法图片占位符丢弃不泄漏、`[/br/]` 换行；协议能力降级 |
 | `test-outbound-translator.mjs` | 192 | 出站信封 / 能力表 / 翻译器（P0-2）：行内占位符单帧保序、qq-official 标签降级/有序多帧、纯文本快路径逐字段等于旧 sendReply 帧、`[切]` 分条、超长切条不切开媒体、引用只首帧、延迟元数据 |
 | `test-target.mjs` | 42 | 目标与会话路由纯函数（P0-2）：targetOfFrame / targetOfEntry（回合快照，不读会被覆盖的 entry.groupId）/ routeOf（safeSessionId + perChatSession 归并） |
 | `test-outbox.mjs` | 67 | 统一出站 outbox + OutboundService（P1-1）：echo 回执关联、超时/适配器退出标 accepted、action 帧、actionFirst 私聊回退、同会话串行队列、累积延迟调度、`[切]` 分条、同步发卡、快路径帧字段等价 |
 | `test-outbound-wiring.mjs` | 27 | P1-1 出站收口接线：auth-flow 私聊提示、flow-delivery 产物上传/摘要、qq-approval 卡片与回执、tools qqbot send / qq_sticker / qq_send_file、adapter-supervision 退出把在途回执交 outbox.adapterDown |
-| `test-inline-placeholders.mjs` | 47 | 开放行内占位符端到端：reply-media 登记消费、文本+媒体单帧保序（onebot11/satori）、qq-official 默认标签降级与 inlineSequence 有序多帧、[切] 与媒体混发/转义/独立降级、流式遇媒体占位符自动关闭、模型提示段（动态读配置且稳定）、qq_sticker send=false 返回占位符 |
+| `test-inline-placeholders.mjs` | 55 | 开放行内占位符端到端：reply-media 登记消费（`[/img/]` / `[/img#n/]`）、文本+媒体单帧保序（onebot11/satori）、qq-official 默认标签降级与 inlineSequence 有序多帧、[切] 与媒体混发/转义/独立降级、流式遇媒体占位符自动关闭、模型提示段（动态读配置且稳定）、qq_sticker send=false 走闸门并返回占位符、被拦跳过不建占位符、同回合绘图+表情包+`[/br/]` 换行、未登记/被拦占位符不泄漏且文字照发（裸克隆 50：5 条工具断言跳过） |
 | `test-image-hint-context.mjs` | 43 | 图片提示按需动态注入（P2-3）：`messageNeedsImageHint` 判定（image 块 / `[图片<name>]` / `[图片描述]` / `[被回复消息的图片]` / `[图片文件]`、裸 `[图片]` 不算）、snapshot 消息形态与闭合标签转义、纯文字零注入、带图一次/去重/新图再注入/配置热更新/留空不注入、无 `ctx.on` 回退内联（含引用块回退）与 `runTurn` 端到端 |
 | `test-flow-resume.mjs` | 68 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示注册契约（人格 / 风格 / 回复格式段的段名与 order 60/70/80、只注册一次、留空不注入、无服务静默跳过、失败不外抛），人格/风格改 provider 函数后的配置热更新、与宿主 order 100 不撞号及相对顺序稳定，以及图片提示改为 agent/pre-step 按需钩子（不再静态段） |
 | `test-proactive.mjs` | 76 | 主动发言纯逻辑（时间窗、判据、去重、两段式、人格优先级、表情包关键词与发送方式） |
-| `test-proactive-wiring.mjs` | 44 | 主动发言接线：依赖键名对账（getSessionApi / runNoticeTurn）、缺依赖启动即告警、NoticeKind/NoticeService 形态（source.form=notice、summary≤120、不冒充用户）、真实 tick 行为（R6：host-persona 死代码已删，其 9 条专属断言随模块移除）；通知带图片提示/最新消息锚点/qq_history 通知回合强制带图；qq_history 按消息范围拉图、image_limit/单次硬上限、配置化 count 上限与通知回合清理接线 |
+| `test-proactive-wiring.mjs` | 44 | 主动发言接线：依赖键名对账（getSessionApi / runNoticeTurn）、缺依赖启动即告警、NoticeKind/NoticeService 形态（source.form=notice、summary≤120、不冒充用户）、真实 tick 行为（R6：host-persona 死代码已删，其 9 条专属断言随模块移除）；通知带图片提示/最新消息锚点/qq_history 通知回合强制带图；qq_history 按消息范围拉图、image_limit/单次硬上限、配置化 count 上限与通知回合清理接线；qq_sticker 描述引导 send=false 与正文合成单气泡 |
 | `test-proactive-round.mjs` | 62 | 主动发言回合端到端（P1-2 后）：确定性闸门 → 会话通知投递（notice）→ 常规回合 → OutboundService 出站；空回复/静默丢弃、超时取消残留回合、不再直调 ctx.llm.stream |
 | `test-notice-service.mjs` | 62 | SessionNoticeService + NoticeKind + TurnRunner 通知回合（P1-2）：form=notice / summary≤120 / kind≠user、wake/steer/next-step/silent 语义、dedupe/cancel、guest 身份隔离、超时 fail-closed、空回复/静默标记丢弃；通知回合正常结算清理图片缓存、超时不清理 |
 | `test-admin.mjs` | 40 | 权限 · 群管理 · 访客工具闸 |

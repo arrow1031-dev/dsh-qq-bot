@@ -107,7 +107,7 @@ console.log('\n5. 主动发言不再拼表情包：正文与配图都归 agent �
   // 隐式引导仍在工具描述里：模型看到 qq_sticker 就知道什么时候该用。
   // 「必须调一次、发不发由闸门定」是新的约定：模型只判断该不该配，概率交给闸门。
   check('qq_sticker 描述里要求主动调一次', /先调一次 action="send"/.test(toolsSrc), '');
-  check('描述里说明发不发由闸门决定', /发不发由闸门/.test(toolsSrc), '');
+  check('描述里说明发不发由闸门决定，并引导 send=false 与正文合成单气泡', /发不发由闸门/.test(toolsSrc) && /send=false/.test(toolsSrc) && /单气泡/.test(toolsSrc), '');
   check('描述里限制一次一张', /一次最多一张，别刷屏/.test(toolsSrc), '');
 }
 
