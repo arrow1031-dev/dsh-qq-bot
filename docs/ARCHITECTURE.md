@@ -330,8 +330,8 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | `gateway/admission/*.js` | **入站准入管线（InboundPipeline，P1-4）**：`acceptMessage` 前半段拆成有序 stage —— `dedupe`（去重）→ `policy`（开关/无主 fail-closed/白名单/偷表情包）→ `commands`（指令注册表）→ `mention`（前缀/回复 bot/@ 判定）→ `reply-context`（抓取被引用消息并并帧；正文改由 turn-runtime 动态上下文注入，不再塞进用户正文）→ `compose`（空正文占位/长度截断）；任一 stage 可 skip/handled 短路 | `createAdmissionPipeline` → `run` |
 | `gateway/commands-registry.js` | **CommandRegistry（P1-4）**：`/model`（拥有者）、`/auth`、`/flow` 与群管理指令统一注册为有序处理器（admin → model → auth → flow），解析/错误文案沿用既有实现 | `createCommandRegistry` → `dispatch` |
 | `gateway/reply-media.js` | 行内媒体占位符登记表（P1-4）：工具按会话目标登记本回合图片/表情包并拿 HTML 风格 token（图片与表情包统一 `[/img/]`，同回合多张按登记下标 `[/img#2/]` 等区分，绘图与表情包混用不顶号），最终回复发送时取出交给 outbox（用完即清） | `createReplyMediaRegistry` → `add` `peek` `take` `clear`；`conversationKeyOf` |
-| `gateway/reply-hints.js` | 模型可见的回复格式提示（P1-4）：`[/br/]` 任意位置拆气泡/多条消息（旧 `[切]` 仅兼容行末）、同气泡普通换行不做占位符处理、HTML 风格行内占位符 `[/img/]`/`[/img#n/]` 用法与 `\[/br/]`/`\[/img/]` 转义；按协议能力与 `reply.inlineSequence` 动态派生、配置不变时逐字稳定（挂成 `qq:reply-hints` provider section，不破坏 prompt 缓存） | `buildReplyHints` |
-| `gateway/turn-runtime.js` | 回合运行时：入站准入（经 InboundPipeline）、路由/顺序锁/鉴权/限流/队列、回合执行（识图/模型回合/流式与中间发言/行内占位符与 `[切]` 出站）与图片缓存清扫；P1-2 已删除旧 `runProactiveTurn`（改由 TurnRunner 走通知回合）；`qq:persona`/`qq:output-style`/`qq:reply-hints` 均为 provider section（order 60/70/80，避开宿主 100） | `createTurnRuntime` → `acceptMessage` `runTurn` `ensurePersonaSection` `ensureStyleSection` `ensureImageHintHook` `ensureReplyHintsSection` `scheduleImageSweep`；常量 `QQ_SECTION_ORDERS` |
+| `gateway/reply-hints.js` | 模型可见的回复格式提示（P1-4）：`[/br/]` 任意位置拆气泡/多条消息、同气泡普通换行不做占位符处理、HTML 风格行内占位符 `[/img/]`/`[/img#n/]` 用法与 `\[/br/]`/`\[/img/]` 转义；按协议能力与 `reply.inlineSequence` 动态派生、配置不变时逐字稳定（挂成 `qq:reply-hints` provider section，不破坏 prompt 缓存） | `buildReplyHints` |
+| `gateway/turn-runtime.js` | 回合运行时：入站准入（经 InboundPipeline）、路由/顺序锁/鉴权/限流/队列、回合执行（识图/模型回合/流式与中间发言/行内占位符与 `[/br/]` 出站）与图片缓存清扫；P1-2 已删除旧 `runProactiveTurn`（改由 TurnRunner 走通知回合）；`qq:persona`/`qq:output-style`/`qq:reply-hints` 均为 provider section（order 60/70/80，避开宿主 100） | `createTurnRuntime` → `acceptMessage` `runTurn` `ensurePersonaSection` `ensureStyleSection` `ensureImageHintHook` `ensureReplyHintsSection` `scheduleImageSweep`；常量 `QQ_SECTION_ORDERS` |
 | `gateway/target.js` | **目标与会话路由纯函数**（P0-2）：`targetOfFrame`（回合目标）、`targetOfEntry`（回合快照目标，不读会被后到消息覆盖的 `entry.groupId`）、`routeOf`（`sessionRoute` + `safeSessionId` + `perChatSession` 归并）；取代重复目标判断与合成伪 frame | `targetOfFrame` `targetOfEntry` `routeOf` |
 | `gateway/outbound.js` | **OutboundService 门面**（P1-1）：业务调用点收口为「构造 OutboundEnvelope → outbox 投递」；只做目标解析与信封组装，不直接写帧；纯文本快路径帧字段与旧 `sendReply` 逐字段一致；覆盖回合回复、私聊文本（actionFirst 回退）、上传、流式、同步发卡/发帧 | `createOutboundService` → `deliver` `deliverSync` `translate` `sendReply` `send` `upload` `sendPrivateText` `stream` `capabilities` `handleFrame` `adapterDown` `pendingReceipts` `stats` `outbox` |
 | `gateway/turn-runner.js` | **TurnRunner**（P1-2）：常规回合统一执行入口——`runUserTurn`（入 TurnQueue 串行 + pendingTurns + `runTurn` + 产物 after）与 `runNoticeTurn`（系统通知回合：同一队列 + guest 身份作用域 + NoticeService 投递 + `extractReply` + 空回复/静默标记丢弃 + 超时 `cancel({kind:'disposed'})` + OutboundService 按显式 MessageTarget 发送）；主动发言静态策略 `qq:proactive` section（order 210，provider 函数读配置）；通知回合正常结算时清理会话图片缓存（超时残留交由定期 sweep） | `createTurnRunner` → `runUserTurn` `runNoticeTurn` `ensureProactiveSection` `extractReply` `lastTurnReason` `timeoutFor` `turnQueue`；常量 `PROACTIVE_IDLE_TIMEOUT_DEFAULT_MS` `proactiveIdleTimeoutMs` |
@@ -359,9 +359,9 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | `message/msgid-cache.js` | 入站去重：按 message_id 记最近见过的消息（有界 + TTL） | `createMsgIdCache` |
 | `message/codec.js` | **内部消息编解码（入站侧，唯一实现；P0-2 建立、R3 完成生产接线）**：段/parts 统一渲染（`renderParts` 四种 style 内联保序）、图片占位符标注（`labelImagePlaceholders`，只消费 min(图片数,出现次数)、剩余字面转义、转义不消费、剩余文件名补尾）、字面占位符转义、摘要统一入口（`summarizeSegments` / `summarizeHistoryMessage`）。生产调用方：`gateway/turn-runtime.js`（图片占位符标注）、`tools/runtime.js`（历史摘要转发）、`session/proactive.js`（主动发言摘要转发）、`message/segments.mjs`（`segmentsToText` 转发 `renderParts(model)`，适配器导出兼容）。与出站 `outbound/placeholders.js` 共享标签词汇但语义相反，两模块禁止互 import | `renderParts` `labelImagePlaceholders` `escapeLiteralPlaceholders` `summarizeSegments` `summarizeHistoryMessage` |
 | `message/outbound/envelope.js` | **OutboundEnvelope**（P0-2）：出站内部值对象（`MessageTarget`、`to` / `text` / `content` 块 / `placeholders` 行内条目 / `reply` / `meta`）；程序化发送用 `content` 块，文本用 `text` + 行内占位符，二者同时给出以 content 为准 | `createOutboundMessage` `addPlaceholder` `addPlaceholderBlocks` `DEFAULT_LABELS` |
-| `message/outbound/placeholders.js` | **行内占位符**（P0-2 纯函数）：解析 HTML 风格 `[/img/]` / `[/img#n/]` 与 `[/br/]`（`br` 为分气泡标记，任意位置生效；同气泡普通换行不做占位符处理）与旧 `[图片]` / `[表情包]` / 复合别名 / `#n` 显式绑定 / `[@qq]` / `[引用:id]` / `[卡片:…]`；反斜杠转义、FIFO 绑定、新语法媒体占位符未绑定（被闸门拦/无对应图）直接丢弃不原样输出、能力降级（expandEntry / flattenBlocks）、保序切块；`[切]`/`[换条]` 为显式切消息标记 | `parseInline` `expandEntry` `escapeBoundLabels` `unescapeBoundLabels` `chunkProtected` `flattenBlocks` `containsInlineMediaPlaceholder` `SPLIT_LABELS` `SPLIT_BLOCK_TYPE` |
+| `message/outbound/placeholders.js` | **行内占位符**（P0-2 纯函数）：只解析 HTML 风格 `[/.../]` 语法——`[/img/]` / `[/img#n/]` 媒体、`[/br/]` 分气泡（任意位置生效；同气泡普通换行不做占位符处理）、`[/文件:…/]` / `[/@qq/]` / `[/引用:id/]` / `[/卡片:…/]`、复合别名与 `#n` 显式绑定；反斜杠转义、FIFO 绑定、可识别占位符未绑定（被闸门拦/无对应条目）直接丢弃不原样输出、能力降级（expandEntry / flattenBlocks）、保序切块；`SPLIT_SLASH_LABELS` 定义 `[/br/]` 分气泡标签 | `parseInline` `expandEntry` `escapeBoundLabels` `unescapeBoundLabels` `chunkProtected` `flattenBlocks` `containsInlineMediaPlaceholder` `SPLIT_SLASH_LABELS` `SPLIT_BLOCK_TYPE` |
 | `message/outbound/capabilities.js` | **协议能力事实表**（P0-2，纯函数）：逐项对照冻结适配器实现 6 协议能力（markdown / stream / 按钮卡 / 文件上传 / 行内媒体策略 inlineSequence / openid 等）；唯一能力事实来源，供翻译器与 `shared/protocol-capabilities.js` 复用 | `capabilitiesFor` `knownProtocols` |
-| `message/outbound/translator.js` | **出站翻译器**（P0-2 纯函数）：`compileOutbound(envelope, ctx) → Plan`，只产出适配器既有 `send`/`stream`/`action` 帧（契约不变）；行内占位符按出现顺序还原为文本/媒体交错、显式 `[切]` 拆多条独立消息（引用只放首条、不套自动气泡、stream 关闭、延迟元数据 `scheduledDelayMs`）、纯文本快路径逐字段等价、qq-official 默认标签降级/可选有序多帧并标 `degraded`、超长切条不切开媒体 | `compileOutbound` |
+| `message/outbound/translator.js` | **出站翻译器**（P0-2 纯函数）：`compileOutbound(envelope, ctx) → Plan`，只产出适配器既有 `send`/`stream`/`action` 帧（契约不变）；行内占位符按出现顺序还原为文本/媒体交错、显式 `[/br/]` 拆多条独立消息（引用只放首条、不套自动气泡、stream 关闭、延迟元数据 `scheduledDelayMs`）、纯文本快路径逐字段等价、qq-official 默认标签降级/可选有序多帧并标 `degraded`、超长切条不切开媒体 | `compileOutbound` |
 | `message/outbound/outbox.js` | **Outbox 投递层**（P1-1）：同 conversation 串行 Promise 队列、按 `scheduledDelayMs` 累积延迟调度（含气泡间隔）、只写既有 send/stream/action 帧（大帧走 async 写）、每帧唯一 `echo` 等待 `send_result`（`delivered`/`failed`；超时或适配器退出标 `accepted`，不假装 delivered）、action 帧走 callAdapterAction、actionFirst 私聊回退 | `createOutbox` `DEFAULT_RECEIPT_TIMEOUT_MS` `DEFAULT_WRITE_TIMEOUT_MS` `DEFAULT_ACTION_TIMEOUT_MS` |
 
 ### 2.5 工具层 `lib/tools/`
@@ -457,7 +457,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | 3 | `gateway/admission/*.js`（InboundPipeline） | 有序 stage：`dedupe`（入站去重）→ `policy`（自过滤/开关/无主 fail-closed/白名单/偷表情包）→ `commands`（**CommandRegistry**：群管理指令 → `/model` → `/auth` → `/flow`，命中即结束不进模型）→ `mention`（commandPrefix / 回复 bot / @ 判定与剥离）→ `reply-context`（抓取被引用消息图片与正文并并帧）→ `compose`（空正文占位 / 长度截断；引用正文由 turn-runtime 经 `quote-context.js` 动态注入） |
 | 4 | `session/session-service.js routeOf/getEntry` | 按拥有者/访客取或建会话（`sessionController.create` + `resolveAgent`，只建一次）；**取或建之前先做归档召回**（`session-archive.js`，否则宿主的归档闸门会 reject 整回合）；entry 索引/字段写入唯一 owner（`speaker`、`currentFrame`、`withTurnScope` 回合作用域身份） |
 | 5 | `session/turn-queue.js` + `gateway/turn-runner.js` | `enqueue` 串行 + `pendingTurns` 记账 + `generation` 作废；`TurnRunner.runUserTurn` → `turn-runtime.runTurn`：设回合作用域 `dshAllowed` → `describeImages`（provider/model 都留空 → 图片作附件直传会话；至少填一项 → 视觉服务描述后并入）→ `agent.followup` → `agent.whenIdle` |
-| 6 | `turn-runner.extractReply` + **OutboundService**（`outbound/outbox/translator`） | 只取本条用户消息之后的新 assistant 文本；按行内占位符 / `[/br/]`（兼容旧行末 `[切]`）分条 / 流式能力编译成既有 `send` 帧经 outbox 发送；回合结束清理图片缓存 |
+| 6 | `turn-runner.extractReply` + **OutboundService**（`outbound/outbox/translator`） | 只取本条用户消息之后的新 assistant 文本；按行内占位符 / `[/br/]` 分条 / 流式能力编译成既有 `send` 帧经 outbox 发送；回合结束清理图片缓存 |
 
 回合必须走 TurnQueue / `entry.queue`（`SessionService.enqueue`）：同会话并发会让 `whenIdle` 等错回合、`dshAllowed` 互相覆盖；排队期间身份由 `withTurnScope` 回合快照固化。
 
@@ -466,11 +466,11 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | 步骤 | 位置 | 形态 |
 | --- | --- | --- |
 | 1 | 业务调用点（turn-runner / tools defs / qq-approval / auth-flow / flow-delivery / stream） | 构造 `OutboundEnvelope`（显式 `MessageTarget`、`content` 块或 `text` + 行内 `placeholders`、`reply`、`meta`）交 OutboundService（`gateway/outbound.js`） |
-| 2 | `message/outbound/translator.js` `compileOutbound` | 纯函数：占位符展开成文本/媒体交错块；`[切]` 拆多条独立消息（引用只放首条、不套自动气泡）；能力表决定降级（qq-official 默认标签降级/可 `inlineSequence` 有序多帧并标 degraded）；超长切条不切开媒体；纯文本快路径逐字段等于旧 `sendReply` 帧；只产出既有 `send`/`stream`/`action` 帧 |
+| 2 | `message/outbound/translator.js` `compileOutbound` | 纯函数：占位符展开成文本/媒体交错块；`[/br/]` 拆多条独立消息（引用只放首条、不套自动气泡）；能力表决定降级（qq-official 默认标签降级/可 `inlineSequence` 有序多帧并标 degraded）；超长切条不切开媒体；纯文本快路径逐字段等于旧 `sendReply` 帧；只产出既有 `send`/`stream`/`action` 帧 |
 | 3 | `message/outbound/outbox.js` | 同会话串行队列；按 `scheduledDelayMs` 累积延迟调度（气泡间隔）；每帧带唯一 `echo` 写适配器；等 `send_result`（ok→`delivered` / 失败→`failed`；超时或适配器退出→`accepted`）；action 帧走 `callAdapterAction`（actionFirst 私聊回退） |
 | 4 | 适配器 | 进 `createSendQueue`（`gapMs` 节流，默认 350ms；Milky 规范频控默认 900ms）；翻译成协议 API；回 `send_result{ok, echo, message_id, error}`，发送失败也回帧、不抛到顶层 |
 
-引用回复只在群聊且 bot 被点名时附加（`reply_to`）：自动分片每片都带，显式 `[切]` 拆出的多条消息只首条带。流式只在能力允许（qq-official 私聊 + `msg_id`）且无媒体占位符 / `[切]` 时使用；遇媒体占位符或 `[切]` 自动关闭 stream 回退普通发送。
+引用回复只在群聊且 bot 被点名时附加（`reply_to`）：自动分片每片都带，显式 `[/br/]` 拆出的多条消息只首条带。流式只在能力允许（qq-official 私聊 + `msg_id`）且无媒体占位符 / `[/br/]` 时使用；遇媒体占位符或 `[/br/]` 自动关闭 stream 回退普通发送。
 
 ### 3.3 动作调用（群管理、查历史、查被回复消息）
 
@@ -592,10 +592,10 @@ ProactiveScheduler（proactive-surface.js：定时 + 确定性闸门：免打扰
 
 - 一条消息正文里特殊内容用**行内占位符**与文本混排——参照 HTML 命名（`br`/`img`）：`这是一条消息a[/img/]后半[/br/]下一条气泡`；同一气泡内的普通换行直接写换行，不做占位符处理；
 - 同一个 `send` 帧内按出现顺序还原成文本/媒体段（如 `[text, image, text]`），**绝不拆成单独一条只有图片/表情包的消息**；
-- 语法：`[/img/]`（图片/表情包，统一 `img` 标签；同回合多张用 `[/img/]`、`[/img#2/]` 等编号，绘图与表情包混用时各用各自返回的 token，不串图）/ `[/br/]`（断开成多条 QQ 消息/气泡，任意位置生效，后续换行被吃掉；旧 `[切]`/`[换条]` 仍兼容但只认行末）/ `[/img#n/]` 显式绑定（1-based，优先于 FIFO）/ 旧 `[图片]` / `[表情包]` / `[语音]` / `[文件:…]` 兼容 / `[@123456]` / `[引用:123]` / `[卡片:…]`；反斜杠转义 `\[/img/]` / `\[/br/]` 按字面输出；新语法媒体占位符未绑定（被闸门拦截或没有对应图）直接丢弃 token，**绝不原样发到 QQ**，旧语法未绑定保留字面；alt 降级；
-- 分片（chunk）不切开占位符（`chunkProtected`）；引用（`reply_to`）只挂首帧；显式 `[切]`/`[换条]` 把回复拆成多条独立 send 帧（每条内仍保序保留文本/媒体；引用只放首条；不套自动气泡拆分；`\[切]` 转义为字面，行中 `[切]` 按字面保留）；
+- 语法：只认 `[/.../]`。`[/img/]`（图片/表情包，统一 `img` 标签；同回合多张用 `[/img/]`、`[/img#2/]` 等编号，绘图与表情包混用时各用各自返回的 token，不串图）/ `[/br/]`（断开成多条 QQ 消息/气泡，任意位置生效，后续换行被吃掉）/ `[/img#n/]` 显式绑定（1-based，优先于 FIFO）/ `[/文件:…/]` / `[/@123456/]` / `[/引用:123/]` / `[/卡片:…/]` / 复合别名 `[/img&sticker/]`；反斜杠转义 `\[/img/]` / `\[/br/]` 按字面输出；可识别占位符未绑定（被闸门拦截或没有对应条目）直接丢弃 token，**绝不原样发到 QQ**；普通方括号文本（如 `[图片]`、`[1/2]`）按字面保留；alt 降级；
+- 分片（chunk）不切开占位符（`chunkProtected`）；引用（`reply_to`）只挂首帧；显式 `[/br/]` 把回复拆成多条独立 send 帧（每条内仍保序保留文本/媒体；引用只放首条；不套自动气泡拆分；`\[/br/]` 转义为字面）；
 - 协议能力表（`message/outbound/capabilities.js`，逐项对照冻结适配器）：onebot11 / onebot12 / satori / milky / acid-uds 在同一 `send` 帧内按序混排文本与媒体；qq-official 单帧无法交错，默认原地降级为单条标签文本（保持既有文本/媒体顺序），配置 `reply.inlineSequence` 时可选有序多帧并标 `degraded`；
-- 流式：只有能力允许（qq-official 私聊 + `msg_id`）且纯文本无占位符、无 `[切]` 才走 stream；遇媒体占位符或 `[切]` 自动关闭 stream 回退普通发送；
+- 流式：只有能力允许（qq-official 私聊 + `msg_id`）且纯文本无占位符、无 `[/br/]` 才走 stream；遇媒体占位符或 `[/br/]` 自动关闭 stream 回退普通发送；
 - 模型侧提示：`gateway/reply-hints.js` 生成 `qq:reply-hints` provider section（order 80，按协议能力与 `reply.inlineSequence` 动态派生、配置不变时逐字稳定，不破坏 prompt 缓存）；`gateway/reply-media.js` 登记本回合工具产生的图片/表情包 token（`qq_draw` / `qq_sticker` 的 `send:false` 返回 `[/img/]` / `[/img#n/]`，表情包行内同样过闸门），最终回复发送时取出交 outbox（用完即清）。
 
 ### 3.11 系统提示段与动态上下文按需注入（P2-3 已落地）
@@ -627,7 +627,7 @@ ProactiveScheduler（proactive-surface.js：定时 + 确定性闸门：免打扰
 | 代理由阀门持有、工具只声明意图 | 工具能自己决定「不走代理」等于留了一条绕过出口管控的通道；代理串收到阀门一处，`webSearch.proxy` 改一次全局生效，也杜绝了「某个工具忘了传 proxy」的漂移（历史上三处调用方漂移成三种语义） |
 | 中间发言先出声、结论再引用 | 长任务里用户先收到「在做」，最终答案才带引用；两者走同一发送队列，顺序不会乱 |
 | 主动发言/系统回合走会话通知（P1-2 已落地） | 旧旁路直调 LLM 会绕过系统提示/人格/工具/权限；现由 proactive-surface 只做确定性闸门，投 notice 进常规回合：`source.form='notice'`、summary≤120、非 `kind:'user'`，与用户回合共用 TurnQueue 与 OutboundService（见 3.9） |
-| 行内占位符与分气泡 `[/br/]`（P0-2 模型 / P1-1·P1-4 已落地） | 一条消息正文里文本与媒体按序混排（如 `a[/img/]b`），同一 `send` 帧内还原为文本/媒体段，绝不拆成只含媒体的独立消息；绘图与表情包同回合同用 `img` 标签时按 `[/img/]`、`[/img#2/]` 唯一编号绑定；`[/br/]` 任意位置拆多条独立消息、每条内仍保序（旧 `[切]` 兼容行末；同气泡普通换行不做占位符处理）；被闸门拦截/未登记的媒体 token 丢弃不泄漏且文字仍发；不能交错的协议（qq-official）默认原地降级，`inlineSequence` 可配置有序多帧并标 `degraded`（见 3.10） |
+| 行内占位符与分气泡 `[/br/]`（P0-2 模型 / P1-1·P1-4 已落地） | 一条消息正文里文本与媒体按序混排（如 `a[/img/]b`），同一 `send` 帧内还原为文本/媒体段，绝不拆成只含媒体的独立消息；绘图与表情包同回合同用 `img` 标签时按 `[/img/]`、`[/img#2/]` 唯一编号绑定；`[/br/]` 任意位置拆多条独立消息、每条内仍保序（同气泡普通换行不做占位符处理）；被闸门拦截/未登记的媒体 token 丢弃不泄漏且文字仍发；不能交错的协议（qq-official）默认原地降级，`inlineSequence` 可配置有序多帧并标 `degraded`（见 3.10） |
 | 统一出站走信封 + outbox（P1-1） | 9 条业务发送路径收口为一处：发送顺序、延迟气泡、echo 回执、超时 accepted、文件上传都由 outbox 管；纯文本快路径保留旧帧字段逐字一致，适配器契约零改动 |
 | 图片提示按 agent/pre-step 按需注入（P2-3） | imageHint 只在真带图的步才注入小 snapshot；纯文字回合零注入、不随图片开关重发整份 runtime-context 快照（见 3.11） |
 | 协议能力只维护一张事实表（P2-1） | 6 协议差异集中在 `message/outbound/capabilities.js`，由 `shared/protocol-capabilities.js` 派生给业务；旧判据函数变薄包装，模块里不再散写协议字符串比较 |

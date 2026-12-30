@@ -159,7 +159,7 @@ console.log('\n6. shouldStreamFor 真值表（与旧 shouldStream 完整等价�
       }
     }
   }
-  check('shouldStreamFor 真值表：仅 qq-official + streaming + 私聊 + msg_id + 无媒体/占位符/[切] 为真', mismatches === 0 && trues === 1, 'mismatches=' + mismatches + ' trues=' + trues);
+  check('shouldStreamFor 真值表：仅 qq-official + streaming + 私聊 + msg_id + 无媒体/占位符/[/br/] 为真', mismatches === 0 && trues === 1, 'mismatches=' + mismatches + ' trues=' + trues);
   check('旧包装 shouldStream 与 shouldStreamFor 在全部组合上逐项一致', legacyMismatches === 0, 'legacyMismatches=' + legacyMismatches);
   check('shouldStreamFor(null/非对象) 安全返回 false', shouldStreamFor(null) === false && shouldStreamFor('x') === false && shouldStream(null) === false);
   check('qq-official + 私聊 + 开关 + msg_id → true', shouldStream({ protocol: 'qq-official', streaming: true, isGroup: false, messageId: 'm1' }) === true);
