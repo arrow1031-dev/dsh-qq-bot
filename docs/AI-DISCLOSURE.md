@@ -36,23 +36,18 @@
 
 ### 验证情况
 
- - **自动化测试 75 个套件 / 3278 项全部通过**（`npm test` = `node test/run-all.mjs`；CI 在 Node 22 / 24 双版本上跑）：
-  下面按关注点分组列出，**只列有代表性的组**，不是逐套件清单 —— 所以分项相加**不等于** 3278。
-  要完整逐套件数字看 [DEVELOPMENT.md](DEVELOPMENT.md) 的套件表（那 49 行相加正好等于总数）。
-  - 协议适配器 335 项：正向 WebSocket 24 ／ 反向 19（含半开回收）／ OneBot 12 30 ／ Satori 70 ／ Milky 83 ／ QQ 官方 109
-  - Host 插件端到端 172 项（假 ctx + 真适配器 + Config 契约 + 配置热更新 + 废弃配置清理 + 默认准入 fail-closed + 入站限流 + 点名判定与白名单次序 + 路由鉴权闸门；能解析到 `@deepseek-ai/dsh-tools` 时会多跑 9 个工具注册断言）
-  - 客户端设置页 163 项 ／ 中间发言 14 项 ／ 权限·群管理·访客工具闸·闸门 99 项（admin 40 ／ 群管理 27 ／ 闸门 32）
-  - 安全回归 `test-security.mjs` 64 项（SSRF 公网判定与 F1 / IPv6 映射写法 / 6to4 与 Teredo 内嵌 IPv4 / 识图下载源码断言 / 跨群与撤回绑群 / 凭据不进日志 / 路由闸门 fail-closed）／ 历史消息鉴权 20 项
-  - 内网校验代理 `test-guard-proxy.mjs` 53 项（拒绝路径 + 「本地监听器 accept 计数 = 0」的判别力断言 + 上游代理链路 + 403/502 语义分离 + CONNECT 目标归一 + 并发 start 去重 + 解析失败必须拒绝；离网可跑）
-  - HTTP·代理隧道 31 项 ／ 配置合并 56 项 ／ 多引擎搜索解析与后端编排 88 项 ／ 运行时兼容自检 18 项
-  - 上游新版本提示 19 项（`test-update-check.mjs`：range 判断、同版本/更旧不提示、不兼容标记、失败静默、缓存与开关、registry 回退、失败只缓存 5 分钟）
-  - 消息链路：分条 15 项 ／ 入站去重 13 项 ／ 流式桥接 18 项 ／ 模型路由 23 项
-  - 表情包图库 100 项（`test-sticker.mjs`：目录扫描 ／ sha1 增量索引 ／ 坏索引自愈 ／ 搜索挑图 ／ GIF 首帧转码与假 .gif 按真实内容发）／ 适配器写调度 10 项（小帧插队、大帧 64KB 分片、动作超时如实报错）
-  - 生图引擎 22 项（URL 拼接、响应解析、500/429 重试、4xx 不重试、网络异常重试、task_id 轮询、关闭轮询、本地图片白名单解符号链接）
-  - 会话 id 作用域回退 5 项（旧工作区会话不删、改用 `-ws<哈希>` 新 id）
-  - 主动发言 101 项 ／ 主动发言接线与人格 25 项 ／ 主动发言回合端到端 35 项 ／ 拥有者设置通道 58 项 ／ 扫码绑定状态机 20 项
-  - 阀门组装 27 项（STAGE 表 + 依赖顺序 + 冻结后的对外契约）
-  - 适配器重连 11 项 ／ 会话归档 47 项 ／ 工具返回值清理 8 项 ／ 流程授权链路 271 项：TOTP 44 ／ 终端绑定 14 ／ 二维码 18 ／ 状态机 43 ／ 流程脚本存取 17 ／ 指令解析 49 ／ 闸门 16 ／ 接线 23 ／ 闸门码判定 30 ／ 续跑 17
+ - **自动化测试 81 个套件 / 3531 项全部通过**（`npm test` = `node test/run-all.mjs`；CI 在 Node 22 / 24 双版本上跑）：
+  下面按关注点分组列出（与 [DEVELOPMENT.md](DEVELOPMENT.md) 的逐套件表 / `test/run-all.mjs` 的 `SUITE_BASELINE` 一致，**分组合计正好等于 3531**；那 81 行套件表相加同样等于总数）：
+  - 协议适配器 395 项：OneBot 11 正向 24 ／ 反向 19（含半开回收）／ 适配器重连 11 ／ OneBot 12 30 ／ Satori 70 ／ Milky 83 ／ QQ 官方 128 ／ acid-uds 30
+  - Host 插件端到端 191 项（假 ctx + 真适配器 + Config 契约 + 配置热更新 + 废弃配置清理 + 默认准入 fail-closed + 入站限流 + 点名判定与白名单次序 + 设置页路由与 DSH 0.4 Peer 鉴权闸门；能解析到 `@deepseek-ai/dsh-tools` 时跑满 191 条，裸克隆 165 条 + 26 条 SKIP）／ 客户端设置页 197 项
+  - 消息基础 78 项：分条 15 ／ 气泡 16 ／ 中间发言 14 ／ 入站去重 13 ／ 流式桥接 20
+  - 消息编解码与统一出站 544 项：入站编解码 36 ／ 行内占位符 133 ／ 信封·能力表·翻译器 192 ／ 目标与会话路由 42 ／ outbox + OutboundService 67 ／ 出站收口接线 27 ／ 行内占位符端到端 47
+  - 权限·群管理·安全 411 项：admin 40 ／ 群管理 35 ／ 闸门码判定 32 ／ AuthorityService 26 ／ 拥有者设置通道 60 ／ 安全小修回归 29 ／ 安全回归 67（SSRF 公网判定与 F1 ／ IPv6 映射写法 ／ 6to4 与 Teredo 内嵌 IPv4 ／ 识图下载源码断言 ／ 跨群与撤回绑群 ／ 凭据不进日志 ／ 路由闸门 fail-closed ／ 文档测试总数与基线一致）／ 历史消息鉴权 20 ／ 内网校验代理 53（含「本地监听器 accept 计数 = 0」判别力断言、上游代理链路、403/502 语义分离、解析失败必须拒绝）／ HTTP·代理隧道 31 ／ 运行时兼容自检 18
+  - 配置与搜索 163 项：配置合并 56 ／ 多引擎搜索解析与后端编排 88 ／ 上游新版本提示 19
+  - 媒体与工具 292 项：表情包图库 101 ／ 表情包闸门 25 ／ 生图引擎 38 ／ 图像元信息 16 ／ Moli 引擎封装 24 ／ 二维码编码器 18 ／ 客户端 QR 一致性 10 ／ 工具返回值清理 8 ／ 适配器写调度 10 ／ 文件发送判定 42
+  - 会话·准入·通知·主动发言 644 项：会话 id 作用域回退 5 ／ 会话归档 57 ／ SessionService 62 ／ TurnQueue 36 ／ 入站准入管线 35 ／ VisionService 16 ／ 图片提示按需注入 42 ／ 主动发言纯逻辑 76 ／ 主动发言接线与人格 39 ／ 主动发言回合端到端 62 ／ 会话通知服务与 TurnRunner 60 ／ 模型路由 23 ／ 模型选择指令 20 ／ 入站限制 21 ／ 路由接线 15 ／ HTTP 路由挂载 33 ／ 产物收集 15 ／ 流程产物投递 27
+  - 流程授权链路 328 项：TOTP 43 ／ 终端绑定 14 ／ 流程状态机 43 ／ 流程脚本存取 17 ／ 指令解析 49 ／ 授权闸门 16 ／ 闸门接线 23 ／ 授权续跑 46（含真实 turn-runtime 续跑行为断言）／ QQ 审批卡 57 ／ 扫码绑定状态机 20
+  - 内部服务与注册表 288 项：存储服务 40 ／ AdapterClient 42 ／ ToolRegistry 32 ／ HttpRouteRegistry 51 ／ 拆分模块门面 53 ／ ProtocolCapabilities 43 ／ 阀门组装 27
 - 测试对端是项目自带的**零依赖 OneBot 11 模拟器**（`test/mock-onebot.mjs`，手写 RFC 6455 帧编解码），
   **不需要真实 QQ 账号**即可回归。
 - **真机验证**（上述部署环境，证据来自 DSH 端日志，可复现）：
@@ -64,7 +59,7 @@
   - 配置热更新：改 `cordis.patch.yml` → 适配器重启 → 重连；
   - 跨工作区旧会话冲突：真实复现过 `session "..." belongs to "/root", not ".../QQ_msg"`，
     修复后改用 `-ws<哈希>` id 重建（见 CHANGELOG 0.9.2）。
-- **0.2.1-rc.3 兼容复核**：在隔离 `DSH_HOME`（独立 profile，未连协议端）装 rc.3 + 本插件，
+- **版本兼容复核（历史 0.2.1-rc.3 复核 → 现为 DSH 0.4-only 基线）**：在隔离 `DSH_HOME`（独立 profile，未连协议端）装 rc.3 + 本插件，
   启动日志 9 个工具注册齐全、适配器 ready、无报错；插件启动会自检并打印实际 DSH 版本与判定，
   判定范围来自 `lib/shared/compat.js` 的两个常量（现收窄为 DSH 0.4-only：`0.4.0-0 <= v < 0.5.0-0`），不逐版本硬编码；DSH 0.4 的 timer 服务名固定为 `std:timer`（插件 `inject` 静态声明）。
 - 打包与组合校验：`dsh --profile web --dump-config` 接受插件行与 preset 行；
@@ -166,10 +161,13 @@ No source code from third-party projects was copied into this repository.
 | Tools verified | `qqbot` / `qqconfig` / `qqgroup` / `qq_websearch` / `qq_webfetch` / `qq_imgsearch` / `qq_history` / `qq_draw` / `qqauth` — all nine registered |
 
 - **Verification:** the browser settings page was **manually confirmed on a real device**.
-  **75 suites / 3278 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
-  covering the forward/reverse WebSocket adapter, the Host plugin (fake `ctx` + real adapter + Config contract
-  + config hot reload), the settings page, the permission/group-management subsystem, HTTP/proxy, multi-engine
-  search parsing, the image-gen engine (retry / poll / response parsing), the sticker library (hash-indexed incremental tagging, GIF first-frame transcode), the adapter write scheduler (small-frame priority, 64 KB chunking), the proactive-speak wiring (host persona reuse, dependency-key assertions) and the session-id workspace fallback.
+  **81 suites / 3531 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
+  covering the six protocol adapters, the Host plugin (fake `ctx` + real adapter + Config contract + config hot reload),
+  the settings page, the permission/group-management subsystem, HTTP/proxy, multi-engine search parsing, the image-gen
+  engine, the sticker library, the message codec / outbound envelope + inline placeholders + translator + outbox
+  (OutboundService), session service / turn queue / session notices (notice-driven proactive turns), inbound admission
+  pipeline, AuthorityService / VisionService, ProtocolCapabilities, StorageService / AdapterClient / ToolRegistry /
+  HttpRouteRegistry, on-demand image-hint injection via `agent/pre-step`, and the session-id workspace fallback.
   The QQ-side peer used in CI is a zero-dependency OneBot 11 simulator bundled in `test/`,
   so **no real QQ account is required** to reproduce the suite.
 - **Observed on the real deployment** (evidence in DSH logs, reproducible): all nine tool registrations;

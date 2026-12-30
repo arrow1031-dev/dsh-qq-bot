@@ -152,6 +152,9 @@ function fakeAgent(sessionId) {
     ctx: {
       // 输出风格提示挂在这个 agent 作用域的 systemPrompt 上（只有 QQ 会话看得到）。
       styleSections: [],
+      // agent 作用域事件监听（图片提示按需注入的 agent/pre-step 钩子等）。
+      hooks: [],
+      on(event, handler, options) { this.hooks.push({ event, handler, options }); return () => {}; },
       systemPrompt: {
         section(spec) { agent.ctx.styleSections.push(spec); return () => {}; },
       },
@@ -542,16 +545,19 @@ try {
   const styleSections = (firstAgent !== undefined && firstAgent.ctx !== undefined && Array.isArray(firstAgent.ctx.styleSections))
     ? firstAgent.ctx.styleSections : [];
   const styleNames = styleSections.map((s) => s.name);
-  check('输出风格与图片提示都挂成了 agent 级 system prompt',
-    styleNames.includes('qq:output-style') && styleNames.includes('qq:image-hint'),
+  check('输出风格与回复格式挂成 agent 级 system prompt（图片提示改为按需动态注入，不再静态常驻）',
+    styleNames.includes('qq:output-style') && styleNames.includes('qq:reply-hints') && !styleNames.includes('qq:image-hint'),
     JSON.stringify(styleNames));
-  check('系统提示段顺序固定：风格 100 → 回复格式 110 → 图片提示 200',
-    styleSections.every((s) => {
+  check('系统提示段顺序固定：风格 100 → 回复格式 110',
+    styleSections.length === 2 && styleSections.every((s) => {
       if (s.name === 'qq:output-style') return s.order === 100;
       if (s.name === 'qq:reply-hints') return s.order === 110;
-      return s.order === 200;
-    }) && styleNames.includes('qq:reply-hints'),
+      return false;
+    }),
     JSON.stringify(styleSections.map((s) => s.name + '@' + s.order)));
+  check('图片提示按需注入：agent 挂上 agent/pre-step 钩子（prepend），不产生静态 qq:image-hint 段',
+    Array.isArray(firstAgent?.ctx?.hooks) && firstAgent.ctx.hooks.some((h) => h.event === 'agent/pre-step' && h.options && h.options.prepend === true),
+    JSON.stringify((firstAgent?.ctx?.hooks || []).map((h) => h.event)));
   check('首轮上下文不再塞风格提示（改由系统提示承担）',
     !replyText.includes('这是一次 QQ 聊天'),
     JSON.stringify(replyText.slice(0, 40)));
