@@ -99,7 +99,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-imagegen.mjs': 38,
   'test-imagemeta.mjs': 16,          // P0-5 新增
   'test-inbound-limits.mjs': 21,     // P0-5 新增
-  'test-inline-placeholders.mjs': 47, // P1-4 新增（裸克隆 42：5 条工具断言需 dsh-tools）
+  'test-inline-placeholders.mjs': 47, // P1-4 新增（裸克隆 43：4 条工具断言需 dsh-tools）
   'test-interim.mjs': 14,
   'test-message-codec.mjs': 43,
   'test-model-pick.mjs': 20,         // P0-5 新增
@@ -173,11 +173,11 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   // 裸克隆里 7 条标 [SKIP]，本机 38 条全跑。
   'test-imagegen.mjs': 31,
   // P1-4 新套件：authority/admission/vision 是纯函数，两套环境相同；inline-placeholders
-  // 的 5 条工具断言需要 @deepseek-ai/dsh-tools，裸克隆里标 [SKIP]（本机 47 / 裸克隆 42）。
+  // 的 4 条工具断言需要 @deepseek-ai/dsh-tools，裸克隆里标 [SKIP]（本机 47 / 裸克隆 43）。
   'test-authority.mjs': 26,
   'test-admission-pipeline.mjs': 35,
   'test-vision-service.mjs': 16,
-  'test-inline-placeholders.mjs': 42,
+  'test-inline-placeholders.mjs': 43,
   // P2-3 新套件是纯函数 + 假 agent，不依赖 dsh-tools，两套环境总数相同，同步登记。
   'test-image-hint-context.mjs': 42,
   // P2-2 新套件（storage / adapter-client / tool-registry / route-registry）全部是纯逻辑，

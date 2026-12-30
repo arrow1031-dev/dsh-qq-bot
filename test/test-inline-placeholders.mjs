@@ -235,8 +235,8 @@ console.log('\n7. 模型提示段：buildReplyHints 动态读配置且稳定（�
 console.log('\n8. 工具可返回行内占位符：qq_sticker send=false（qq_draw 同路）');
 {
   if (dshToolsReady !== true) {
-    skips += 5;
-    console.log('  [SKIP] 环境缺 @deepseek-ai/dsh-tools：工具返回占位符断言跳过（5 项）');
+    skips += 4;
+    console.log('  [SKIP] 环境缺 @deepseek-ai/dsh-tools：工具返回占位符断言跳过（4 项）');
   } else {
     const tmpRoot = mkdtempSync(join(tmpdir(), 'qq-inline-tool-'));
     try {
