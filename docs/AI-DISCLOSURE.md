@@ -10,8 +10,8 @@
 ### 生成方式
 
 - 生成环境：[DeepSeek Harness](https://github.com/deepseek-ai)（DSH）上的 AI 编程代理。
-  0.8.0 起的合并、0.9.x 的生图 / 人设 / 跨对话能力、0.10.0 的多协议适配层，是在**真实部署的 DSH 0.2.1-rc.2**
-  上通过 SSH 远程操作完成的（环境见下方「当前部署环境」）。
+  0.8.0 起的合并、0.9.x 的生图 / 人设 / 跨对话能力、0.10.0 的多协议适配层，早期是在**当时的 DSH 0.2.1-rc.2**
+  上通过 SSH 远程操作完成的；当前 0.15.x 的部署环境见下方「当前部署环境」。
 - 生成过程：人类用自然语言提出需求与约束 → AI 编写代码与测试 → AI 在真实运行环境中执行测试并修复
   → 人类审查、否决不合适的方案、追加约束 → 迭代。
 - 人类做出的关键决策（可由提交历史与文档佐证）：
@@ -25,14 +25,14 @@
 
 | 项目 | 值 |
 | --- | --- |
-| 操作系统 | Debian GNU/Linux 13 (trixie)，内核 6.12.113 |
-| Node.js | v22.23.4（CI 另跑 Node 24） |
-| DSH | 0.2.1-rc.2（web profile，独立进程运行；**公网入口默认关闭**，需要时临时开窗口） |
+| 操作系统 | Ubuntu 24.04.4 LTS，内核 6.8.0-151-generic |
+| Node.js | v24.22.3（CI 另跑 Node 22 / 24） |
+| DSH | 0.4.0-rc.2（web profile，独立进程运行；**公网入口默认关闭**，需要时临时开窗口） |
 | QQ 接入 | OneBot 11 **正向 WebSocket**（插件连本机回环地址，不经公网） |
 | 机器人账号 | 真实 QQ 号（OneBot `get_login_info` 可查），非模拟器 |
 | LLM | 自定义 OpenAI 兼容中转（地址与 key **只存在于部署侧配置，不进仓库**） |
 | 生图 | 自填 OpenAI 兼容 `/images/generations`（实测 `seedream-5.0-lite`，约 40 秒出图、单张约 3.6 MB） |
-| 已验证工具 | `qqbot` / `qqconfig` / `qqgroup` / `qq_websearch` / `qq_webfetch` / `qq_imgsearch` / `qq_history` / `qq_draw` / `qqauth`（9 个全部注册成功） |
+| 已验证工具 | OneBot 11 下注册 10 个：`qqbot` / `qqconfig` / `qqgroup` / `qq_websearch` / `qq_webfetch` / `qq_imgsearch` / `qq_history` / `qq_draw` / `qq_sticker` / `qqauth`；`qq_send_file` 仅 QQ 官方协议（共 11 个定义） |
 
 ### 验证情况
 
@@ -51,7 +51,7 @@
 - 测试对端是项目自带的**零依赖 OneBot 11 模拟器**（`test/mock-onebot.mjs`，手写 RFC 6455 帧编解码），
   **不需要真实 QQ 账号**即可回归。
 - **真机验证**（上述部署环境，证据来自 DSH 端日志，可复现）：
-  - `已注册 qqbot / qqconfig / qqgroup / qq_websearch / qq_webfetch / qq_imgsearch / qq_history / qq_draw / qqauth 工具` 9 个齐全；
+  - `已注册 qqbot / qqconfig / qqgroup / qq_websearch / qq_webfetch / qq_imgsearch / qq_history / qq_draw / qq_sticker / qqauth 工具` 10 个齐全；`qq_send_file` 在 OneBot 11 下按设计跳过；
   - `OneBot 已连接`（正向 WS 链路 + lifecycle connect）；
   - 群聊/私聊会话创建、消息收发、群管理指令、访客工具闸按预期工作；
   - 设置页字段（含列表字段逗号输入、生图与人设分组）在真实浏览器里读写正常；
@@ -59,9 +59,9 @@
   - 配置热更新：改 `cordis.patch.yml` → 适配器重启 → 重连；
   - 跨工作区旧会话冲突：真实复现过 `session "..." belongs to "/root", not ".../QQ_msg"`，
     修复后改用 `-ws<哈希>` id 重建（见 CHANGELOG 0.9.2）。
-- **版本兼容复核（历史 0.2.1-rc.3 复核 → 现为 DSH 0.4-only 基线）**：在隔离 `DSH_HOME`（独立 profile，未连协议端）装 rc.3 + 本插件，
-  启动日志 9 个工具注册齐全、适配器 ready、无报错；插件启动会自检并打印实际 DSH 版本与判定，
-  判定范围来自 `lib/shared/compat.js` 的两个常量（现收窄为 DSH 0.4-only：`0.4.0-0 <= v < 0.5.0-0`），不逐版本硬编码；DSH 0.4 的 timer 服务名固定为 `std:timer`（插件 `inject` 静态声明）。
+- **版本兼容复核（0.15.1：DSH 0.4-only）**：当前部署 DSH 0.4.0-rc.2 与隔离 profile 的 0.4.0-rc.1 均验证通过；
+  启动日志 10 个工具注册齐全、适配器 ready、无报错。历史 0.2.1-rc.3 复核属于 0.15.0 及更早版本，0.15.1 已移除 0.2/0.3 兼容分支。
+  插件启动会自检并打印实际 DSH 版本与判定；范围来自 `lib/shared/compat.js` 的 `0.4.0-0 <= v < 0.5.0-0`，不逐版本硬编码；timer 服务名固定为 `std:timer`（插件 `inject` 静态声明）。
 - 打包与组合校验：`dsh --profile web --dump-config` 接受插件行与 preset 行；
   解包到 profile 后 `@deepseek-ai/dsh-tools` 可解析；客户端清单通过 `dsh.client` 校验。
 - 核对过的上游文档：[OneBot 11 鉴权规范](https://github.com/botuniverse/onebot-11)、
@@ -70,11 +70,11 @@
 ### 已知限制与**尚未验证**的部分（请务必阅读）
 
 1. **Milky 已实测（真实账号 + 真实协议端），其余多协议适配器只对「本地假协议端」验证过**：Milky 适配器在真实 QQ 账号 + Milky 1.3 协议端上跑过完整回合——webhook/WS 入站收到群消息并 @ 触发回合、`send_group_message` 出站（文本 + 引用段）成功、`message_seq` 回填与 `get_impl_info` 自检通过；另覆盖 webhook 入站（mention 段解析）与 Bearer 鉴权。OneBot 12 / Satori / QQ 官方三个适配器各有独立测试套件，但未接真实实现端跑过端到端；上真实协议端时请先看 README「协议与连接方式」的能力边界。
-2. **真实 QQ 只在维护者的单一账号 / 单机 Debian 13 上跑过**。其它 QQ 版本、其它 OneBot 实现
+2. **真实 QQ 只在维护者的单一账号 / 单机 Ubuntu 24.04 上跑过**。其它 QQ 版本、其它 OneBot 实现
    （OneDisc / Lagrange 等）的字段细节、限流与风控未逐一验证；报错请附 `[dsh-qq-bot]` 日志。
 3. **跨对话检索（session_search 系列）尚未在真实 QQ 会话里端到端跑过一遍**：它依赖 DSH 的
    `session-query-sqlite` 索引与「cwd 完全一致」授权，本地组合校验通过，真实检索结果待实测。
-4. **平台覆盖**：Linux（Debian 13 / Node 22）是主要验证环境，CI 另覆盖 Node 24；Windows 在 0.6.1 时代
+4. **平台覆盖**：Linux（Ubuntu 24.04 / Node 24）是主要验证环境，CI 另覆盖 Node 22 / 24；Windows 在 0.6.1 时代
    实测过（Windows 11 + Node 24），0.8–0.10 未复测；macOS 未测试。Windows 上测试脚本里的
    `import(path.join(...))` 会报 `ERR_UNSUPPORTED_ESM_URL_SCHEME`。
 
@@ -145,20 +145,20 @@ No source code from third-party projects was copied into this repository.
 
 - **Generated with:** an AI coding agent running on DeepSeek Harness (DSH). The 0.8.0 merge and the
   0.9.x image-gen / persona / cross-conversation work and the 0.10.0 multi-protocol adapter layer
-  were done against a **real DSH 0.2.1-rc.2 deployment**
-  over SSH (environment below).
+  were originally done against the then-current **DSH 0.2.1-rc.2 deployment** over SSH;
+  the current 0.15.x deployment is listed below.
 
 **Current deployment environment (maintainer's machine):**
 
 | Item | Value |
 | --- | --- |
-| OS | Debian GNU/Linux 13 (trixie), kernel 6.12.113 |
-| Node.js | v22.23.4 (CI also runs Node 24) |
-| DSH | 0.2.1-rc.2 (web profile, standalone process; the **public entry is closed by default** and opened only for a manual time window) |
+| OS | Ubuntu 24.04.4 LTS, kernel 6.8.0-151-generic |
+| Node.js | v24.22.3 (CI also runs Node 22 / 24) |
+| DSH | 0.4.0-rc.2 (web profile, standalone process; the **public entry is closed by default** and opened only for a manual time window) |
 | QQ transport | OneBot 11 **forward WebSocket** (the plugin connects to a loopback address; nothing is exposed publicly) |
 | Bot account | a real QQ account (via OneBot `get_login_info`), not a simulator |
 | LLM / image APIs | self-hosted OpenAI-compatible relays; **endpoints and keys live only in deployment config and are never committed** |
-| Tools verified | `qqbot` / `qqconfig` / `qqgroup` / `qq_websearch` / `qq_webfetch` / `qq_imgsearch` / `qq_history` / `qq_draw` / `qqauth` — all nine registered |
+| Tools verified | 10 registered on OneBot 11: `qqbot` / `qqconfig` / `qqgroup` / `qq_websearch` / `qq_webfetch` / `qq_imgsearch` / `qq_history` / `qq_draw` / `qq_sticker` / `qqauth`; `qq_send_file` is QQ-official only (11 definitions total) |
 
 - **Verification:** the browser settings page was **manually confirmed on a real device**.
   **84 suites / 3694 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
@@ -170,7 +170,7 @@ No source code from third-party projects was copied into this repository.
   HttpRouteRegistry, on-demand image-hint injection via `agent/pre-step`, and the session-id workspace fallback.
   The QQ-side peer used in CI is a zero-dependency OneBot 11 simulator bundled in `test/`,
   so **no real QQ account is required** to reproduce the suite.
-- **Observed on the real deployment** (evidence in DSH logs, reproducible): all nine tool registrations;
+- **Observed on the real deployment** (evidence in DSH logs, reproducible): all ten OneBot 11 tool registrations (`qq_send_file` is skipped there by design);
   `OneBot connected` over the forward WS link; group/private session creation and messaging; group-admin
   commands and the guest tool gate; settings read/write in a real browser; image generation end-to-end
   (one retry then success, `attempts=3, 38s`); config hot reload (adapter restart + reconnect);
@@ -181,12 +181,12 @@ No source code from third-party projects was copied into this repository.
 
 **Not verified — read before relying on this:**
 
-1. Real QQ testing so far covers **one account on one Debian 13 host**. Other QQ builds and other OneBot
+1. Real QQ testing so far covers **one account on one Ubuntu 24.04 host**. Other QQ builds and other OneBot
    implementations (OneDisc, Lagrange, …) were not exercised field-by-field; include `[dsh-qq-bot]` logs in reports.
 2. **Cross-conversation retrieval (`session_search` and friends) has not yet been run end-to-end inside real QQ
    sessions.** It depends on the DSH `session-query-sqlite` index and its "identical cwd" authorization; the
    composition was validated locally, but real search results are still to be measured.
-3. **Platform coverage:** Linux (Debian 13 / Node 22) is the primary environment and CI adds Node 24;
+3. **Platform coverage:** Linux (Ubuntu 24.04 / Node 24) is the primary environment and CI adds Node 22 / 24;
    Windows was measured in 0.6.1 (Windows 11 + Node 24) but **not re-tested in 0.8–0.10**; macOS is untested.
 
 4. **The settings contract follows DSH 0.1.7**: `settings.register()` was removed, so the plugin exports a

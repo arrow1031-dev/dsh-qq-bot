@@ -20,18 +20,19 @@
 
 - **一套插件接六种协议**：OneBot 11（默认）/ OneBot 12 / Satori / Milky / QQ 官方机器人 / acid-uds（直连协议端 socket），换协议只是设置里的一个下拉。
 - **群管理与权限**：禁言、踢人、撤回、名片、群名、管理员、全员禁言；拥有者 / 高级管理员 / 动态授权 / 本群身份四路取并集。
-- **Agent 有 11 个工具**：联网搜索、抓网页、图片反搜、生图、发表情包、读聊天记录、群管理、改设置、发文件。
+- **Agent 有 11 个工具**：连接/主动发消息、联网搜索、抓网页、图片反搜、生图、发表情包、读聊天记录、群管理、改设置、流程授权、发文件。
 - **只有一条运行时依赖**：`@deepseek-ai/schemastery`（须与宿主同版本）；其余走 Node 22 内置的 `WebSocket` / `fetch`，适配器是零依赖子进程。
 
-[更新内容](#v0150-更新内容) · [版本支持](#版本支持政策) · [安装](#安装与更新) · [接上 QQ](#接上-qq) · [能力](#它能做什么) · [协议](#协议与连接方式) · [工具](#agent-能用的工具) · [常见问题](#常见问题)
+[更新内容](#v0151-更新内容) · [版本支持](#版本支持政策) · [安装](#安装与更新) · [接上 QQ](#接上-qq) · [能力](#它能做什么) · [协议](#协议与连接方式) · [工具](#agent-能用的工具) · [常见问题](#常见问题)
 
-## v0.15.0 更新内容（2026-12-27）
+## v0.15.1 更新内容（2026-12-31）
 
-- **适配 DSH 0.4（0.15.0 起仅面向 0.4+）**：DSH 0.4 把 timer 服务改名 `std:timer`，插件固定注入 `std:timer`（不再兼容 0.2/0.3 的 `timer`），仍由 Cordis 的 timer 服务提供 `ctx.timeout`。
-- **0.4 错误原因可读**：`turn/end` 的 `reason.error.status` / `code` 现在会显示成失败号或错误码，不再一律「未知原因」。
-- **设置页模型目录**：沿用 0.14.7 的 `remote.models.catalog()` 优先 + 旧 `remote.session.modelCatalog()` 回退，0.4 下可用。
-- **兼容范围** `>= 0.4.0-0 < 0.5.0-0`（`compat.js` / `engines.dsh` / `dsh.compatibility` 三处一致）。
-- 实测（0.4.0-rc.1 隔离 profile）：启动、私聊回合与 `qqbot` 工具调用通过。完整记录见 [CHANGELOG](CHANGELOG.md)。
+- **DSH 0.4-only（破坏性变更）**：0.15.1 起只支持 `>=0.4.0-0 <0.5.0-0`，timer 固定注入 `std:timer`；仍留在 0.2 / 0.3 的部署请继续使用 0.15.0。
+- **统一出站与行内占位符**：只认 `[/.../]`——`[/img/]`（含 `#n`）、`[/br/]` 分气泡、`[/文件:…/]` / `[/@qq/]` / `[/引用:id/]` / `[/卡片:…/]`；文本与媒体按序落在同一条消息，协议不支持时原地降级，未绑定 token 不泄漏。
+- **引用与历史图片按需查看**：引用正文改走 `agent/pre-step` 隐藏上下文；被回复消息的图片不再自动抓取/识别，模型按引用里的消息 id 调 `qq_history` 查看；`qq_history` 支持 `from_message_id` / `to_message_id` 区间识图、`image_limit` 与可配置单次上限。
+- **主动发言与表情包**：主动发言改为会话通知驱动的常规回合，通知回合锚定最新消息并强制带图；`qq_sticker` / `qq_draw` 的行内占位符可与文字在同一气泡内发出。
+- **可观测与设置**：`qqbot status` 增加 outbox / notices / queue；persona / 风格 / 回复格式提示改为 provider 热更新；`update-check` 功能与 `updateCheck` 配置已移除。
+- 测试：84 套件 / 3694 项通过（Node 22 / 24），`npm run typecheck` 干净。
 
 ## 版本支持政策
 
@@ -39,8 +40,8 @@
 
 | 项目 | 当前说明 |
 | --- | --- |
-| 插件发行版 | `0.15.0`（npm 包 `@sputnikzaychik/dsh-qq-bot`） |
-| DSH 版本 | **≥ `0.4.0-0` 且 < `0.5.0-0`**；`0.4.0-rc.1` 实测通过（不再支持 0.2 / 0.3） |
+| 插件发行版 | `0.15.1`（npm 包 `@sputnikzaychik/dsh-qq-bot`） |
+| DSH 版本 | **≥ `0.4.0-0` 且 < `0.5.0-0`**；`0.4.0-rc.1` / `0.4.0-rc.2` 实测通过（0.15.1 起不再支持 0.2 / 0.3） |
 | Web | `dsh web` 部署用 `--profile web` |
 | 桌面端 | DSH Desktop 用 `--profile desktop`，插件在应用内 **插件** 页面安装 |
 | 升级 | 重启 DSH Web Host（或桌面应用），浏览器还要刷新页面 |
@@ -168,7 +169,7 @@ dsh --profile web --dump-config
 
 ## Agent 能用的工具
 
-插件向 DSH 注册 11 个工具（访客只看到白名单里的）：
+插件共定义 11 个工具；OneBot 11 下实际注册 10 个（`qq_send_file` 仅 QQ 官方协议）。访客只看到白名单里的：
 
 | 工具 | 用途 |
 | --- | --- |
@@ -221,7 +222,7 @@ npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物
 | [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（84 套件 / 3694 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层图、模块职责、关键数据流、身份契约、已知边界 |
 | [USAGE.md](docs/USAGE.md) | 连接模式细节、权限与指令表、表情包图库、排错手册 |
-| [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.15.0 的完整演进 |
+| [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.15.1 的完整演进 |
 | [AI-DISCLOSURE.md](docs/AI-DISCLOSURE.md) | AI 生成方式、验证到什么程度、**尚未验证清单**（用前务必读） |
 | [MEMORY.md](docs/MEMORY.md) | 「人设 + 长期记忆 + 语义检索 + 压缩不遗忘」的实践笔记（实验田，无安装脚本） |
 | [SECURITY.md](docs/SECURITY.md) | 安全模型与漏洞报告方式（别在公开 issue 里贴细节） |

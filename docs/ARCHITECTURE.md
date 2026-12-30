@@ -1,11 +1,11 @@
-# 架构（0.15.0）
+# 架构（0.15.1）
 
 把 QQ 消息桥给 DSH Agent：六种聊天协议各有一个**独立子进程适配器**，插件内核只认一套 stdio 帧和一套统一消息段（OneBot 11 风格）。帧的权威定义只有一处：[lib/transport/bridge/CONTRACT.md](../lib/transport/bridge/CONTRACT.md)。
 
 > **DSH 基线**：只支持 DSH 0.4.x（建议范围 `>=0.4.0-0 <0.5.0-0`），不保留 0.2/0.3 的兼容分支；timer 固定注入 `std:timer`，具名 HTTP 路由按 0.4 约定由 WebServer 准入后把 Peer 作为 handler 第三参传入（见 2.3 `route-auth.js`）。
 >
-> **路线图状态**：REPORT.md 的 P0→P2 路线图已全部落地——DSH 0.4-only 收窄；消息层纯新增（信封 / 行内占位符 / 能力表 / 翻译器）；统一出站 OutboundService + outbox；主动发言改会话通知（`form:'notice'`）触发常规回合；入站准入 stage 管线；Authority / Vision 服务收口；工具 / 配置 / plugin 拆分；ProtocolCapabilities；StorageService / AdapterClient / ToolRegistry / HttpRouteRegistry；图片提示改为 agent/pre-step 按需动态注入。实际行为见 §3.1 / §3.2 / §3.9 / §3.10 / §3.11 与各模块表。
-> **清理阶段（2026-12-30 完成）**：REPORT §9 R1–R6 与 §9.1 D1 已全部落地——provider 热更新与 section order 60/70/80（避开宿主 100）、MessageCodec 生产接线、引用上下文统一（`gateway/reply-context.js`）、`qqbot status` 可观测投影（`gateway/observability.js`）、组合根拆分与死代码清理；**探测新版本（update-check）功能已整体删除**（`api/update-check.js`、设置页横幅与 `updateCheck` 配置项均不再存在）。原 P2-3 time-context preset 调参不做（非本插件产生的 preset 注入由主人明确不管）。详见 REPORT §9 / §7.5。
+> **路线图状态**：P0→P2 路线图已全部落地——DSH 0.4-only 收窄；消息层纯新增（信封 / 行内占位符 / 能力表 / 翻译器）；统一出站 OutboundService + outbox；主动发言改会话通知（`form:'notice'`）触发常规回合；入站准入 stage 管线；Authority / Vision 服务收口；工具 / 配置 / plugin 拆分；ProtocolCapabilities；StorageService / AdapterClient / ToolRegistry / HttpRouteRegistry；图片提示改为 agent/pre-step 按需动态注入。实际行为见 §3.1 / §3.2 / §3.9 / §3.10 / §3.11 与各模块表。
+> **清理阶段（2026-12-30 完成）**：R1–R6 与 D1 已全部落地——provider 热更新与 section order 60/70/80（避开宿主 100）、MessageCodec 生产接线、引用上下文统一（`gateway/reply-context.js`）、`qqbot status` 可观测投影（`gateway/observability.js`）、组合根拆分与死代码清理；**探测新版本（update-check）功能已整体删除**（`api/update-check.js`、设置页横幅与 `updateCheck` 配置项均不再存在）。原 P2-3 time-context preset 调参不做（非本插件产生的 preset 注入由主人明确不管）。
 
 ## 1. 分层
 

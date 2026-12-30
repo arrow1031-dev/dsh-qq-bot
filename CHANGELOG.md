@@ -1,3 +1,16 @@
+## 0.15.1 —— DSH 0.4-only 基线、统一出站与按需引用/历史图片（2026-12-31）
+
+> 本版包含内部消息/出站归一化（P0-P2）后的第一个发布版本。0.15.0 仍支持 DSH 0.2 / 0.3；0.15.1 起只面向 DSH 0.4.x，升级前请确认宿主版本。
+
+- **DSH 0.4-only（破坏性变更）**：`engines.dsh`、`dsh.compatibility.dsh` 与 `SUPPORT_FLOOR` 统一为 `>=0.4.0-0 <0.5.0-0`；timer 固定注入 `std:timer`，移除 0.2/0.3 兼容分支。0.4.0-rc.1（隔离 profile）与 0.4.0-rc.2（当前部署）实测通过。
+- **统一消息层与出站**：新增内部消息段/信封、协议能力表、OutboundService + outbox；支持段数组的协议把文本与媒体按序放在同一条 send 帧，qq-official 走原地标签降级或可选有序多帧；纯文本快路径与旧 sendReply 帧保持字段一致。
+- **行内占位符统一**：只认 `[/.../]`——`[/img/]`（同回合多张用 `[/img#2/]`）、`[/br/]` 任意位置分气泡、`[/文件:…/]` / `[/@qq/]` / `[/引用:id/]` / `[/卡片:…/]`；同气泡普通换行保持旧行为。旧方括号占位符与 `[切]` / `[换条]` 特殊语法已移除；可识别占位符未绑定时丢弃 token，绝不原样发到 QQ。
+- **引用上下文与历史图片**：引用正文改由 `agent/pre-step` 以隐藏 snapshot 注入，不再拼进用户正文；被回复消息的图片不再自动下载/识别，引用块会给出消息 id 并引导模型按需调 `qq_history`。`qq_history` 新增 `from_message_id` / `to_message_id` 区间识图、`image_limit`，以及 `history.maxCount` / `history.maxImagesPerCall` 配置；通知回合锚定最新消息并强制带图。
+- **主动发言**：由定时检查改为会话通知（`form:'notice'`）驱动常规回合；通知回合复用同一套会话/人格/工具链，不再有独立的主动发言回合实现。
+- **表情包/绘图**：`qq_sticker` 与 `qq_draw` 的行内占位符可以和文字在同一气泡内发出；闸门拦截或未登记的 token 只丢弃媒体，文字照常发送。
+- **可观测与设置**：`qqbot status` 增加 outbox / notices / queue 投影；`qq:persona` / `qq:output-style` / `qq:reply-hints` 改为 provider 热更新；探测新版本（update-check）与 `updateCheck` 配置已移除，旧配置由启动清理自动摘掉。
+- **测试**：84 个套件 / 3694 项全部通过（Node 22 / 24）；`npm run typecheck` 通过。
+
 ## 0.15.0 —— 适配 DSH 0.4（2026-12-27）
 
 - **DSH 0.4 兼容**：0.4 把 Cordis 的 timer 服务改名 `std:timer`，旧 `inject: ['timer']` 会让插件永远 pending。插件按运行时版本注入 `std:timer`（0.4+）或 `timer`（0.2/0.3），继续由 Cordis 的 timer 服务提供 `ctx.timeout`，因此 0.2 / 0.3 / 0.4 都能激活。

@@ -64,7 +64,7 @@ npm test                   # 同上
 | `test-adapter-qq-official.mjs` | 128 | QQ 官方适配器（含回调重放防护、@ 判定、按钮帧、markdown 回退、附件上传与 file_type 分流、流式消息与 token 刷新） |
 | `test-adapter-acid-uds.mjs` | 30 | acid-uds 适配器（UDS + 4 字节长度帧）：握手、事件→message 帧、send 载荷、action 透传与不支持动作、ping/shutdown |
 | `test-action-priority.mjs` | 10 | 适配器写调度：大帧整帧原子写（不切片，帧完整性）、小帧在帧边界插队、空闲时一片直写、动作往返与超时如实报错 |
-| `test-plugin.mjs` | 191 | Host 半边：假 ctx + 真适配器 + 真 `lib/index.js`（入口薄壳 → `lib/gateway/plugin.js`），含 Config 契约、热更新、10 个工具、适配器重启、默认准入 fail-closed、入站限制、点名判定（按段而非字符串）、群白名单次序、引用正文经 agent/pre-step 动态上下文注入（不塞进用户正文；被回复图片不自动识别，只给消息 id/图片数提示走 qq_history），以及设置页模板路由（200 / 405 / 只回模板不回配置 / 注销）与路由鉴权闸门（DSH 0.4-only：Peer 准入 + 同源校验，缺 Peer fail-closed）（解析不到 `@deepseek-ai/dsh-tools` 的裸克隆里为 165 项，另有 6 次 `[SKIP]`（那 6 次守着 26 条断言，所以 `run-all` 用单独一套基线 `SUITE_BASELINE_SKIPPED`）） |
+| `test-plugin.mjs` | 191 | Host 半边：假 ctx + 真适配器 + 真 `lib/index.js`（入口薄壳 → `lib/gateway/plugin.js`），含 Config 契约、热更新、OneBot 11 下注册的 10 个工具（11 个定义中 qq_send_file 仅 QQ 官方）、适配器重启、默认准入 fail-closed、入站限制、点名判定（按段而非字符串）、群白名单次序、引用正文经 agent/pre-step 动态上下文注入（不塞进用户正文；被回复图片不自动识别，只给消息 id/图片数提示走 qq_history），以及设置页模板路由（200 / 405 / 只回模板不回配置 / 注销）与路由鉴权闸门（DSH 0.4-only：Peer 准入 + 同源校验，缺 Peer fail-closed）（解析不到 `@deepseek-ai/dsh-tools` 的裸克隆里为 165 项，另有 6 次 `[SKIP]`（那 6 次守着 26 条断言，所以 `run-all` 用单独一套基线 `SUITE_BASELINE_SKIPPED`）） |
 | `test-client.mjs` | 197 | 客户端设置页：模拟模块加载器 + 最小 React 渲染 + 四档标签（字段来自服务端模板）+ 只写密钥护栏 + 纯数字名单校验 + 一键还原默认 + 两段式 provider/model 配对与未知值保留 |
 | `test-chunk.mjs` | 15 | 回复分条：短文本原样 / 长文本不超限且不丢行 / 代码块围栏成对 / 表格不切行 / 超长单行硬切 / 未闭合围栏兜底 |
 | `test-bubbles.mjs` | 16 | 回复气泡拆分：空行切 2–3 段、每段单行且 ≤80 字、代码块 / 表格 / 列表 / 标题 / 引用块整条不拆 |
@@ -413,7 +413,7 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
 <a id="工具细节"></a>
 ## 4. 工具细节
 
-插件注册 11 个工具，访客只能看到 `auth.guestToolAllow` 里的。工具之间共用同一套权限判定（见 README「权限与指令」）。
+插件共定义 11 个工具（OneBot 11 下注册 10 个，`qq_send_file` 仅 QQ 官方），访客只能看到 `auth.guestToolAllow` 里的。工具之间共用同一套权限判定（见 README「权限与指令」）。
 
 工具描述是**零成本引导位**：`description` 每轮请求都会随 schema 下发，所以「什么时候该主动用」直接写在描述里
 （`qq_sticker` 是最早这么写的一个：合适就主动挑一张发出去）。这样不用往会话提示词里塞东西，也不会因为
@@ -728,7 +728,7 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 
 ## 12. 兼容性
 
-- **DSH 版本**：要求 `>= 0.4.0-0 < 0.5.0-0`（0.4.0-rc.1 实测通过；只面向 0.4+，不维护 0.2 / 0.3 兼容分支）。插件启动时读实际版本并判定，日志形如
+- **DSH 版本**：要求 `>= 0.4.0-0 < 0.5.0-0`（0.4.0-rc.1 / rc.2 实测通过；只面向 0.4+，不维护 0.2 / 0.3 兼容分支）。插件启动时读实际版本并判定，日志形如
   `[dsh-qq-bot] 运行于 DSH 0.4.0-rc.1（在声明支持范围 0.4.0-0 <= v < 0.5.0-0 内）`；`qqbot status` 的 `runtime` 字段给同一结论。
   支持范围只维护 `lib/shared/compat.js` 的 `SUPPORT_FLOOR` / `SUPPORT_CEILING`；DSH 0.4 的 timer 服务名固定为 `std:timer`（插件 `inject` 静态声明，不再按版本切换）。识别失败或超范围只提示，不影响收发消息。
 - **Web 路由鉴权（DSH 0.4+）**：具名路由默认 `auth: 'required'`，WebServer 准入后把 Peer 作为 handler 第三参传入；插件路由识别 Peer 即放行并保留 Origin/Referer 同源校验，拿不到 Peer 一律 401（fail-closed，不再回退已移除的 `connection.browserAuth`）。
