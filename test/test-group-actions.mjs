@@ -7,6 +7,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { GROUP_ACTIONS, GROUP_ACTION_NAMES, PERMISSION_LIST, assertGroupActions, toId } from '../lib/api/group-actions.js';
+import { createAdmin } from '../lib/api/group-admin.js';
 
 let pass = 0;
 let fail = 0;
@@ -78,6 +79,62 @@ console.log('4. 两条路径不再各写一份（防回退）');
   check('工具侧从动作表 import', tools.includes("from '../api/group-actions.js'"));
   check('指令侧从动作表 import', admin.includes("from './group-actions.js'"));
   check('指令侧不再自己写 set_group_ban', admin.includes("action: 'set_group_ban'") === false);
+}
+
+console.log('5. 行为：管理指令真的按同一张动作表构造 OneBot 请求（不再只看源码 import）');
+{
+  const actions = [];
+  const replies = [];
+  const admin = createAdmin({
+    getConfig: () => ({
+      admin: { enabled: true, prefix: '/', dryRun: false, manageGroups: [] },
+      group: { allow: [] },
+      auth: { owners: ['1'], superAdmins: [] },
+    }),
+    callAdapterAction: async (action, params) => {
+      actions.push({ action, params });
+      if (action === 'get_msg') return { ok: true, data: { group_id: '123' } };
+      return { ok: true, data: {} };
+    },
+    sendReply: (frame, text) => replies.push(text),
+    state: { stats: { admin: 0 } },
+  });
+  const frame = { message_type: 'group', group_id: '123', user_id: '1', reply_to: null };
+  const lastAction = () => actions[actions.length - 1];
+  const samePlan = (actual, expected) => JSON.stringify(actual) === JSON.stringify(expected);
+
+  const handledMute = await admin.handleAdminCommand(frame, '/mute 456 5');
+  check('/mute 命中并执行', handledMute === true && lastAction() && lastAction().action === 'set_group_ban', JSON.stringify(lastAction()));
+  check('/mute 请求参数等于 GROUP_ACTIONS.mute.build（共享一张表）',
+    lastAction() && samePlan(lastAction().params, GROUP_ACTIONS.mute.build({ groupId: '123', uid: '456', durationSec: 300 }).params),
+    JSON.stringify(lastAction() && lastAction().params));
+  check('/mute 回执来自动作 describe（带目标 QQ）', replies.some((t) => t.includes('禁言 456') && t.includes('【已执行】')), replies.join(' | '));
+
+  await admin.handleAdminCommand(frame, '/unmute 456');
+  check('/unmute 参数等于 GROUP_ACTIONS.unmute.build',
+    lastAction() && samePlan(lastAction().action, GROUP_ACTIONS.unmute.build({ groupId: '123', uid: '456' }).action) && samePlan(lastAction().params, GROUP_ACTIONS.unmute.build({ groupId: '123', uid: '456' }).params),
+    JSON.stringify(lastAction()));
+
+  await admin.handleAdminCommand(frame, '/kick 456');
+  check('/kick 参数等于 GROUP_ACTIONS.kick.build',
+    lastAction() && lastAction().action === GROUP_ACTIONS.kick.build({ groupId: '123', uid: '456' }).action && samePlan(lastAction().params, GROUP_ACTIONS.kick.build({ groupId: '123', uid: '456' }).params),
+    JSON.stringify(lastAction()));
+
+  await admin.handleAdminCommand(frame, '/card 456 新名片');
+  check('/card 参数等于 GROUP_ACTIONS["set-card"].build',
+    lastAction() && lastAction().action === GROUP_ACTIONS['set-card'].build({ groupId: '123', uid: '456', text: '新名片' }).action && samePlan(lastAction().params, GROUP_ACTIONS['set-card'].build({ groupId: '123', uid: '456', text: '新名片' }).params),
+    JSON.stringify(lastAction()));
+
+  await admin.handleAdminCommand(frame, '/rename 新群名');
+  check('/rename 参数等于 GROUP_ACTIONS.rename.build',
+    lastAction() && lastAction().action === GROUP_ACTIONS.rename.build({ groupId: '123', text: '新群名' }).action && samePlan(lastAction().params, GROUP_ACTIONS.rename.build({ groupId: '123', text: '新群名' }).params),
+    JSON.stringify(lastAction()));
+
+  await admin.handleAdminCommand(frame, '/recall 77');
+  const recallAction = actions.filter((a) => a.action === 'delete_msg').pop();
+  check('/recall 先按 group-actions 的 delete_msg 构造并核对本群归属',
+    recallAction !== undefined && samePlan(recallAction.params, GROUP_ACTIONS.recall.build({ messageId: '77' }).params),
+    JSON.stringify(recallAction));
 }
 
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');

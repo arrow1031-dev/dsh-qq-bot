@@ -3,15 +3,21 @@
  * 用法：node test/test-imagegen.mjs
  */
 import { generationsUrl, trimBaseUrl, parseImagePayload, generateImage, referenceToDataUrl } from '../lib/tools/imagegen.js';
-import { mkdirSync, writeFileSync, symlinkSync, rmSync, realpathSync, readFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync, symlinkSync, rmSync, realpathSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { qqMsgRootSync, imageCacheDir } from '../lib/session/workspace.js';
 import { meIsAllowedImageFile } from '../lib/tools/imgsearch.js';
-import { resolveSendImagePath } from '../lib/tools/index.js';
+import { createTools, resolveSendImagePath } from '../lib/tools/index.js';
 import { createVision } from '../lib/gateway/vision.js';
+import { ensureDshToolsLink } from './dsh-tools-link.mjs';
+
+// qq_imgsearch 工具级行为断言需要宿主工具包（defineTool）；裸克隆里缺它则跳过并计入 skips。
+const dshToolsReady = ensureDshToolsLink(fileURLToPath(new URL('..', import.meta.url)));
 
 let pass = 0;
 let fail = 0;
+let skips = 0;
 function check(name, ok, detail) {
   if (ok) { pass += 1; console.log('  [PASS] ' + name); }
   else { fail += 1; console.log('  [FAIL] ' + name + (detail === undefined ? '' : '：' + detail)); }
@@ -216,6 +222,129 @@ console.log('\n7. 本地图片白名单必须解符号链接（2026-10-28 审计
   await vUnknown.askVision('p', 'm', 'ref-2', { index: 1, isOwn: false, where: '聊天记录里' });
   check('能力未知 → askVision 照常请求（不误伤）', streamCalls2 === 1, 'streamCalls=' + streamCalls2);
 }
-console.log('\n' + pass + '/' + (pass + fail) + ' 项通过');
+// ─────── qq_imgsearch 工具调用点：行为断言（P0-5 补，不再只看源码实参名）───────
+// 源码断言（上面第 7 节的 callsOf）只能抓「实参写成 filePath」这一种回归；
+// 这里真的把工具建出来执行一次：白名单内的软链应解析成 real 路径再交给上传/直传，
+// 白名单外的软链必须在工具入口就被拒绝（判定与读取用的是同一个 real 串）。
+console.log('\n8. 行为：qq_imgsearch 调用点用白名单返回的 real 路径（软链解析）');
+{
+  const toolSession = 'imgsearch-tool-behavior';
+  const toolOwnDir = imageCacheDir(toolSession);
+  const realFile = join(toolOwnDir, 'real.png');
+  const link = join(toolOwnDir, 'link.png');
+  const outside = join(qqMsgRootSync(), 'tool-outside-secret.txt');
+  const escapeLink = join(toolOwnDir, 'escape.png');
+  let cleaned = false;
+  try {
+    if (dshToolsReady !== true) {
+      skips += 7;
+      console.log('  [SKIP] 环境缺 @deepseek-ai/dsh-tools：qq_imgsearch 工具级行为断言跳过（7 项）');
+    } else {
+      mkdirSync(toolOwnDir, { recursive: true });
+      writeFileSync(realFile, 'IMG', 'utf8');
+      try { rmSync(link, { force: true }); } catch { /* ignore */ }
+      symlinkSync(realFile, link);
+      writeFileSync(outside, 'SECRET', 'utf8');
+      try { rmSync(escapeLink, { force: true }); } catch { /* ignore */ }
+      symlinkSync(outside, escapeLink);
+      const realPath = realpathSync(realFile);
+
+      const registeredTools = [];
+      const toolsService = { register(tool) { registeredTools.push(tool); return () => {}; } };
+      const toolsCtx = {
+        get: (name) => (name === 'tools' ? toolsService : undefined),
+        effect: (fn) => fn(),
+      };
+      const uploads = [];
+      const soutubotCalls = [];
+      const traceCalls = [];
+      const cfg = {
+        protocol: 'onebot11',
+        imgSearch: { enabled: true, maxResults: 5, saucenaoKey: '', weightedShuffle: false },
+        sticker: {}, proactive: { groups: [] }, auth: { owners: ['1'], guestToolAllow: [] },
+        admin: { allowConsole: false }, sendFile: { enabled: false, extraRoots: [] },
+        flowAuth: {}, history: {}, vision: {}, webSearch: {}, moli: {}, group: {}, session: {}, reply: {}, protocols: {},
+      };
+      const cfgProxy = new Proxy(cfg, { get: (target, key) => (key in target ? target[key] : {}) });
+      const tools = createTools({
+        getConfig: () => cfgProxy,
+        state: { connected: false, stats: {} },
+        ctx: toolsCtx,
+        callAdapterAction: async () => ({ ok: false, error: 'no-action' }),
+        describeError: (error) => String(error && error.message ? error.message : error),
+        entryForAgent: () => ({
+          sessionId: toolSession,
+          speaker: { userId: '1', groupId: null, tier: 'owner', owner: true, sources: [] },
+          turnSpeaker: { userId: '1', groupId: null, tier: 'owner', owner: true, sources: [] },
+          groupId: null,
+          queue: Promise.resolve(),
+          generation: 0,
+        }),
+        net: { proxyStatus: { hasProxy: () => false }, traffic: {} },
+        resolveAuthority: async () => ({ tier: 'owner', owner: true, userId: '1', groupId: null, perms: new Set(['query']), sources: [] }),
+        hasPerm: () => true,
+        describeAuthority: () => '',
+        groupInScope: () => true,
+        permissionList: ['query', 'mute', 'kick'],
+        runWebSearch: async () => ({ ok: true, count: 0, sources: [], text: '' }),
+        meFindMoli: () => undefined,
+        meMoliFetchText: async () => '',
+        runImageSearch: async () => [{ url: 'https://result.example/1', title: '结果', snippet: '' }],
+        uploadToHost: async (file) => { uploads.push(file); return { host: 'fake-host', url: 'https://fake.example/img.png' }; },
+        imgSearchSoutubotFile: async (file) => { soutubotCalls.push(file); throw new Error('soutubot down'); },
+        imgSearchTraceMoeFile: async (file) => { traceCalls.push(file); return []; },
+        meIsAllowedImageFile,
+        downloadImage: async () => ({ ok: true }),
+        askVision: async () => '',
+        qqMsgRootSync,
+        currentAdapterPath: () => 'lib/transport/adapters/onebot11.mjs',
+        writeToAdapter: () => true,
+        writeToAdapterAsync: async () => true,
+        ownerSettings: { SPECS: {}, checkCaller: () => ({ ok: false }) },
+        flowAuthApi: { enabled: () => false },
+        sticker: null,
+        stickerGate: null,
+        runProactiveTickFor: async () => ({ ok: false }),
+      });
+      await tools.registerTools();
+      const imgTool = registeredTools.find((t) => t.name === 'qq_imgsearch');
+      check('qq_imgsearch 工具成功注册', imgTool !== undefined && typeof imgTool.execute === 'function');
+      const exec = { agent: { sessionId: toolSession } };
+
+      const r1 = await imgTool.execute({ file: link }, exec);
+      check('图床路径：uploadToHost 收到白名单返回的 real 路径（不是原始软链 filePath）',
+        r1.ok === true && uploads.length === 1 && uploads[0] === realPath && uploads[0] !== link,
+        JSON.stringify({ ok: r1.ok, uploads, realPath, link }));
+      check('图床成功后用返回的 URL 反搜并回报 via',
+        r1.ok === true && r1.count === 1 && String(r1.via).includes('fake-host'), JSON.stringify({ via: r1.via, count: r1.count }));
+
+      const r2 = await imgTool.execute({ file: escapeLink }, exec);
+      check('图床路径：指向白名单外的软链在工具入口被拒、不调用上传',
+        r2.ok === false && String(r2.error).includes('file 仅允许') && uploads.length === 1,
+        JSON.stringify({ ok: r2.ok, error: r2.error, uploads: uploads.length }));
+
+      const r3 = await imgTool.execute({ file: link, kind: 'comic' }, exec);
+      check('comic 模式：soutubot 直传也拿白名单返回的 real 路径',
+        r3.ok === true && soutubotCalls.length === 1 && soutubotCalls[0] === realPath && soutubotCalls[0] !== link,
+        JSON.stringify({ ok: r3.ok, soutubotCalls, realPath, link }));
+      check('comic 模式：回退 TraceMoe 文件直传同样拿 real 路径',
+        traceCalls.length === 1 && traceCalls[0] === realPath && traceCalls[0] !== link,
+        JSON.stringify({ traceCalls }));
+
+      const r4 = await imgTool.execute({ file: escapeLink, kind: 'comic' }, exec);
+      check('comic 模式：指向白名单外的软链同样在入口被拒',
+        r4.ok === false && String(r4.error).includes('file 仅允许') && soutubotCalls.length === 1,
+        JSON.stringify({ ok: r4.ok, error: r4.error, soutubotCalls: soutubotCalls.length }));
+    }
+  } finally {
+    try { rmSync(link, { force: true }); } catch { /* ignore */ }
+    try { rmSync(escapeLink, { force: true }); } catch { /* ignore */ }
+    try { rmSync(outside, { force: true }); } catch { /* ignore */ }
+    try { rmSync(toolOwnDir, { recursive: true, force: true }); cleaned = true; } catch { /* ignore */ }
+  }
+  check('工具级临时文件已清理', cleaned === true && existsSync(toolOwnDir) === false && existsSync(outside) === false);
+}
+
+console.log('\n' + pass + '/' + (pass + fail) + ' 项通过' + (skips > 0 ? '（另有 ' + skips + ' 项跳过：环境缺 @deepseek-ai/dsh-tools）' : ''));
 if (fail > 0) { console.log('生图自测失败'); process.exit(1); }
 console.log('生图自测通过');

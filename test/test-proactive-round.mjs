@@ -73,7 +73,7 @@ const ENGLISH_REJECT = "Sorry, it looks like I can't chat about this topic right
  * @param {{ label: string, judgeMessage: string, proactive?: object, verify: Function }} options
  */
 async function runScenario(options) {
-  const { label, judgeMessage, proactive: overrides, verify, speakReasoningOnly, hangWhenIdle } = options;
+  const { label, judgeMessage, proactive: overrides, verify, speakReasoningOnly, hangWhenIdle, judgeTopic } = options;
   console.log('\n场景：' + label);
   const mock = await startMockOneBot({ quiet: true });
   const disposers = [];
@@ -82,7 +82,7 @@ async function runScenario(options) {
   // 抓 proactive 的定时器：首次检查 = intervalMinutes*60000/2，远大于阈值。
   const proactiveTimers = [];
   // modelSelects：记录 agent.model.select() 的调用，用来验证「两段式切了发言模型、跑完切回去」。
-  const stats = { speakCalls: 0, prompts: [], modelSelects: [], cancelCauses: [], hangWhenIdle: false, guardFn: null, handle: null };
+  const stats = { speakCalls: 0, prompts: [], modelSelects: [], cancelCauses: [], triggers: [], hangWhenIdle: false, guardFn: null, handle: null };
   // 模拟插件 fiber 已经卸载：此时 ctx.timeout 会抛 INACTIVE（真 cordis 的 assertActive）。
   let timerBroken = false;
   // 只看本场景这段日志：上一个场景的「OneBot 已连接」「no-cjk」不能算数。
@@ -134,6 +134,15 @@ async function runScenario(options) {
         select(selection) { stats.modelSelects.push({ provider: selection.provider, model: selection.model }); },
       },
       async followup(message) {
+        const triggerText = Array.isArray(message.content)
+          ? message.content.filter((block) => block !== null && typeof block === 'object' && block.type === 'text' && typeof block.text === 'string').map((block) => block.text).join('')
+          : '';
+        stats.triggers.push({
+          id: message.id,
+          role: message.role,
+          source: message.source,
+          text: triggerText,
+        });
         messages.push({ id: message.id, role: 'user', content: message.content });
         const reply = String(sessionId).includes('silent') ? '' : proactiveReply;
         if (reply !== '') messages.push({ id: 'a-' + messages.length, role: 'assistant', content: [{ type: 'text', text: reply }], source: { kind: 'model' } });
@@ -200,7 +209,7 @@ async function runScenario(options) {
         })();
         stats.prompts.push({ model, text: promptText });
         if (model === 'judge-m') {
-          yield { type: 'text-delta', index: 0, text: JSON.stringify({ speak: true, topic: '下午打球', message: judgeMessage }) };
+          yield { type: 'text-delta', index: 0, text: JSON.stringify({ speak: true, topic: judgeTopic === undefined ? '下午打球' : judgeTopic, message: judgeMessage }) };
           return;
         }
         stats.speakCalls += 1;
@@ -302,6 +311,21 @@ for (const scenario of [
     async verify({ mock, stats, logs, waitFor }) {
       const sentGroup = await waitFor(() => mock.sent.find((s) => Number(s.group_id) === 33333 || Number(s.target_id) === 33333), 20000, '主动发言发送');
       const text = textOf({ message: sentGroup.message });
+      const trigger = stats.triggers[0];
+      check('主动发言 trigger 只发 1 条', stats.triggers.length === 1, String(stats.triggers.length));
+      check('主动发言 trigger 的 source 是通知形态（不冒充用户）',
+        trigger !== undefined && trigger.source !== undefined && trigger.source !== null
+          && trigger.source.kind === 'qq-proactive' && trigger.source.form === 'notice' && trigger.source.kind !== 'user',
+        JSON.stringify(trigger && trigger.source));
+      const summary = trigger !== undefined && trigger.source !== undefined && trigger.source !== null ? trigger.source.summary : undefined;
+      check('主动发言 trigger 的 summary 非空且不超过 120 字',
+        typeof summary === 'string' && summary.length > 0 && summary.length <= 120, JSON.stringify(summary));
+      check('主动发言 trigger 仍是带 id 的 user 角色消息（extractReply 锚点可寻）',
+        trigger !== undefined && trigger.role === 'user' && typeof trigger.id === 'string' && trigger.id.length > 0,
+        JSON.stringify(trigger && { id: trigger.id, role: trigger.role }));
+      check('主动发言 trigger 正文格式保持不动',
+        trigger !== undefined && trigger.text.includes('[主动发言]') && trigger.text.includes('先 qq_history 看一眼再开口。'),
+        JSON.stringify(trigger && trigger.text));
       // 发言阶段现在由 agent 回合承担：断言点从「调了几次 llm」改成「模型切没切、切回没有」。
       check('两段式把发言模型切给了 agent', stats.modelSelects.some((x) => x.provider === 'speak-p' && x.model === 'speak-m'), JSON.stringify(stats.modelSelects));
       check('回合结束后切回了原模型', stats.modelSelects.length >= 2 && stats.modelSelects[stats.modelSelects.length - 1].model === 'conv-m', JSON.stringify(stats.modelSelects));
@@ -318,11 +342,24 @@ for (const scenario of [
   {
     label: '两段式 + 推理型发言模型：旧的两段式兜底已退役，只验回合正常产出',
     judgeMessage: JUDGE_TEXT,
+    // 超长话题（160 字，judge 层会先截到 80 字）：验证 summary 在长话题下仍走 notice 形态且不超 120 字上限。
+    judgeTopic: '超长话题'.repeat(40),
     speakReasoningOnly: true,
     proactive: { speakProvider: 'speak-p', speakModel: 'speak-m' },
     async verify({ mock, stats, logs, waitFor }) {
       const sentGroup = await waitFor(() => mock.sent.find((s) => Number(s.group_id) === 33333 || Number(s.target_id) === 33333), 20000, 'reasoning 兜底后的主动发言');
       const text = textOf({ message: sentGroup.message });
+      const trigger = stats.triggers[0];
+      const summary = trigger !== undefined && trigger.source !== undefined && trigger.source !== null ? trigger.source.summary : undefined;
+      // judge 层已把 topic 截到 80 字，所以这条验「summary 仍受 120 字上限约束且带话题前缀」；
+      // 真正的截断边界（超 120 才省略）由 test-proactive-wiring 直接测 boundNoticeSummary。
+      check('超长话题：notice summary 仍不超过 120 字且带话题前缀',
+        typeof summary === 'string' && summary.length <= 120 && summary.startsWith('主动发言：接一句关于「超长话题'),
+        String(summary && summary.length) + ' / ' + JSON.stringify(summary && summary.slice(0, 24)));
+      check('超长话题：trigger source 仍是通知形态',
+        trigger !== undefined && trigger.source !== undefined && trigger.source !== null
+          && trigger.source.kind === 'qq-proactive' && trigger.source.form === 'notice',
+        JSON.stringify(trigger && trigger.source && { kind: trigger.source.kind, form: trigger.source.form }));
       check('推理型发言模型：模型切换照旧发生', stats.modelSelects.length > 0, JSON.stringify(stats.modelSelects));
       check('推理型发言模型：正文来自回合产出', text.length > 0, JSON.stringify(text));
     },

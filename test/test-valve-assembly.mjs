@@ -275,11 +275,42 @@ await check('net.fetchText：配了代理走代理，没配代理走直连', asy
   //   · 想用网络钩子观察 → 代理分支走的是**自己的 CONNECT 隧道**（proxyRequest 里手搓 socket），
   //     根本不经过 requestOnce 的 hooks.request（实测 seen 恒为 null）；
   //   · 造一个能接 CONNECT 的假服务器，成本远大于这条断言的价值。
-  // 所以这里退一步做**源码契约**：读 network/index.js，断言代理分支的调用处带了这两个字段。
+  // 所以这里保留**源码契约**：读 network/index.js，断言代理分支的调用处带了这两个字段。
   // 它不是行为验证，但足以抓住「有人把这行改回 {useProxy, timeoutMs}」这个具体回归。
   assert.ok(/fetchUrlViaProxy\(url,\s*\{[^}]*maxBytes[^}]*binary[^}]*\}/.test((await import('node:fs')).readFileSync(new URL('../lib/valve/network/index.js', import.meta.url), 'utf8')),
     '代理分支的 fetchUrlViaProxy 调用必须带 maxBytes 与 binary');
     });
+
+    // P0-5 补充的行为断言：起一个极简假 CONNECT 代理，观察代理分支返回体是否真的被
+    // 调用方 maxBytes 截断（若 network/index.js 丢了 maxBytes，会落回 8MiB 默认值 → 4096 字节全收）。
+    // 解析用外层已注入的 lookup 钩子（93.184.216.34），不联网；目标走 http 明细，无需 TLS。
+    {
+      const httpModule = await import('node:http');
+      const body = 'a'.repeat(4096);
+      const proxyServer = httpModule.createServer();
+      proxyServer.on('connect', (req, socket) => {
+        socket.on('error', () => {});
+        socket.write('HTTP/1.1 200 Connection Established\r\n\r\n');
+        let seen = '';
+        socket.on('data', (chunk) => {
+          seen += chunk.toString('utf8');
+          if (seen.includes('\r\n\r\n') === false) return;
+          socket.end('HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: ' + String(body.length) + '\r\nConnection: close\r\n\r\n' + body);
+        });
+      });
+      await new Promise((resolve) => proxyServer.listen(0, '127.0.0.1', resolve));
+      try {
+        const port = proxyServer.address().port;
+        await withValve({ value: 'http://127.0.0.1:' + String(port) }, async (valve) => {
+          const got = await valve.traffic.fetchText('http://probe.example/x', { useProxy: true, timeoutMs: 4000, maxBytes: 1024 });
+          assert.equal(got.status, 200, '假代理分支应拿到 200');
+          assert.equal(got.text.length, 1024, '代理分支必须按调用方 maxBytes 截断（不能落回 8MiB 默认）');
+          assert.equal(got.truncated, true, '被截断时应标记 truncated');
+        });
+      } finally {
+        await new Promise((resolve) => proxyServer.close(resolve));
+      }
+    }
   } finally { __setNetworkHooks(null); }
 });
 await check('工具源码里不再读 webSearch.proxy（只有 moli 分支例外）', async () => {

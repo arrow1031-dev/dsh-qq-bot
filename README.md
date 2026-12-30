@@ -9,8 +9,8 @@
 [npm](https://www.npmjs.com/package/@sputnikzaychik/dsh-qq-bot) · [更新日志](CHANGELOG.md) · [反馈问题](https://github.com/arrow1031-dev/dsh-qq-bot/issues) · [AI 生成声明](docs/AI-DISCLOSURE.md)
 
 [![release](https://img.shields.io/npm/v/@sputnikzaychik/dsh-qq-bot?style=flat-square&label=release&color=6f83ff)](https://www.npmjs.com/package/@sputnikzaychik/dsh-qq-bot)
-[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.2.0--rc.2%20%3C0.5.0-8b5cf6?style=flat-square)](#版本支持政策)
-[![tests](https://img.shields.io/badge/tests-2196%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
+[![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.4.0--0%20%3C0.5.0--0-8b5cf6?style=flat-square)](#版本支持政策)
+[![tests](https://img.shields.io/badge/tests-2840%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
 [![node](https://img.shields.io/badge/node-%E2%89%A522.6-339933?style=flat-square)](https://nodejs.org/)
 [![license](https://img.shields.io/badge/license-MIT-536990?style=flat-square)](LICENSE)
 
@@ -27,10 +27,10 @@
 
 ## v0.15.0 更新内容（2026-12-27）
 
-- **适配 DSH 0.4**：DSH 0.4 把 timer 服务改名 `std:timer`，插件按运行时版本注入 `std:timer`（0.4+）或 `timer`（0.2/0.3），仍由 Cordis 的 timer 服务提供 `ctx.timeout`。
+- **适配 DSH 0.4（0.15.0 起仅面向 0.4+）**：DSH 0.4 把 timer 服务改名 `std:timer`，插件固定注入 `std:timer`（不再兼容 0.2/0.3 的 `timer`），仍由 Cordis 的 timer 服务提供 `ctx.timeout`。
 - **0.4 错误原因可读**：`turn/end` 的 `reason.error.status` / `code` 现在会显示成失败号或错误码，不再一律「未知原因」。
 - **设置页模型目录**：沿用 0.14.7 的 `remote.models.catalog()` 优先 + 旧 `remote.session.modelCatalog()` 回退，0.4 下可用。
-- **兼容范围** `>= 0.2.0-rc.2 < 0.5.0`（`compat.js` / `engines.dsh` / `dsh.compatibility` 三处一致）。
+- **兼容范围** `>= 0.4.0-0 < 0.5.0-0`（`compat.js` / `engines.dsh` / `dsh.compatibility` 三处一致）。
 - 实测（0.4.0-rc.1 隔离 profile）：启动、私聊回合与 `qqbot` 工具调用通过。完整记录见 [CHANGELOG](CHANGELOG.md)。
 
 ## 版本支持政策
@@ -40,7 +40,7 @@
 | 项目 | 当前说明 |
 | --- | --- |
 | 插件发行版 | `0.15.0`（npm 包 `@sputnikzaychik/dsh-qq-bot`） |
-| DSH 版本 | **≥ `0.2.0-rc.2` 且 < `0.5.0`**；`0.2.1` 系列（rc.2 / rc.3 / rc.5）、`0.3.0-rc.2` 与 `0.4.0-rc.1` 实测通过 |
+| DSH 版本 | **≥ `0.4.0-0` 且 < `0.5.0-0`**；`0.4.0-rc.1` 实测通过（不再支持 0.2 / 0.3） |
 | Web | `dsh web` 部署用 `--profile web` |
 | 桌面端 | DSH Desktop 用 `--profile desktop`，插件在应用内 **插件** 页面安装 |
 | 升级 | 重启 DSH Web Host（或桌面应用），浏览器还要刷新页面 |
@@ -218,7 +218,7 @@ npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物
 
 | 文档 | 内容 |
 | --- | --- |
-| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（52 套件 / 2196 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
+| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（65 套件 / 2840 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层图、模块职责、关键数据流、身份契约、已知边界 |
 | [USAGE.md](docs/USAGE.md) | 连接模式细节、权限与指令表、表情包图库、排错手册 |
 | [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.15.0 的完整演进 |

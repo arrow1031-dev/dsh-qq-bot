@@ -161,6 +161,8 @@ function fakeAgent(sessionId) {
         restrict(filter) { agent.restricts.push(filter); return () => {}; },
         register(definition) { agent.registers.push(definition); return () => {}; },
       },
+      // DSH 0.4-only：agent 上下文的 tools 服务经 get('tools') 取。
+      get(name) { return name === 'tools' ? agent.ctx.tools : (name === 'systemPrompt' ? agent.ctx.systemPrompt : undefined); },
     },
     // 会话路由：vision 留空复用会话模型时要读它（优先 model.current()，退回 options）。
     options: { provider: 'conv-provider', model: 'conv-model' },
@@ -314,10 +316,9 @@ try {
   // 设置页字段的组装结果在 config.js 里（index.js 不转出它）。
   const configMod = await import(pathToFileURL(path.join(PKG_ROOT, 'lib', 'config.js')).href);
   check('模块导出了 name/inject/apply', mod.name === 'dsh-qq-bot' && Array.isArray(mod.inject) && typeof mod.apply === 'function');
-  check('inject 声明了 subprocess/sessionController，并保留 timer 服务（0.4 注入 std:timer）',
+  check('inject 固定声明 std:timer（0.4-only，不再按版本切换 timer）',
     mod.inject.includes('subprocess') && mod.inject.includes('sessionController')
-      && (mod.inject.includes('std:timer') || mod.inject.includes('timer'))
-      && !(mod.inject.includes('timer') && mod.inject.includes('std:timer')));
+      && mod.inject.includes('std:timer') && !mod.inject.includes('timer'));
   check('inject 声明了 attachments/llm（图片视觉依赖）',
     mod.inject.includes('attachments') && mod.inject.includes('llm'));
 
@@ -411,7 +412,7 @@ try {
     return res;
   };
 
-  const settingsMount = registerSettingsRoutes({ webServer: fakeServer });
+  const settingsMount = registerSettingsRoutes({ webServer: fakeServer, guard: () => true });
   check('设置页模板路由挂上了', settingsMount.ok === true && mounted.has(SETTINGS_PATH), JSON.stringify(settingsMount));
 
   const settingsRes = capture();
@@ -448,52 +449,42 @@ try {
   await mounted.get(SETTINGS_PATH)({ method: 'POST' }, methodRes);
   check('模板路由只认 GET', methodRes.status === 405, String(methodRes.status));
 
-  const defaultsMount = registerDefaultsRoutes({ webServer: fakeServer });
+  const defaultsMount = registerDefaultsRoutes({ webServer: fakeServer, guard: () => true });
   check('默认值路由仍然挂着', defaultsMount.ok === true && mounted.has(DEFAULTS_PATH));
 
-  console.log('\n1b. 路由鉴权闸门（插件具名路由在 DSH 鉴权层之前处理，2026-10-28 审计 B1）');
+  console.log('\n1b. 路由鉴权闸门（DSH 0.4-only：Peer 准入 + 同源校验，缺 Peer fail-closed）');
   {
     const { createRouteGuard } = await import(pathToFileURL(path.join(PKG_ROOT, 'lib', 'gateway', 'route-auth.js')).href);
     const mkRes = () => { const r = { status: 0, headers: null, body: '' }; r.writeHead = (st, hd) => { r.status = st; r.headers = hd; }; r.end = (b) => { r.body = b; }; return r; };
-    // 服务名是 `connection`（HostConnectionService 的 super(ctx, "connection")），不是插件名
-    // `client-connection`。这里两种拼法都要能拿到，否则实装时会静默降级成「只做同源校验」。
-    const mkCtx = (auth, serviceName = 'connection') => ({
-      get: (name) => (name === serviceName ? { browserAuth: auth } : (name === 'webServer' ? { protocol: 'http:' } : undefined)),
-    });
+    const mkReq = (extra = {}) => ({ method: 'GET', headers: { host: 'h:1', ...extra } });
 
-    // 1) 拿不到 client-connection（桌面端 / 老版本）→ 放行，不把设置页锁死。
-    const looseGuard = createRouteGuard({ get: () => undefined }, () => {});
+    // 1) 拿不到宿主准入的 Peer（绕过 WebServer / handler 没把第三参交进来）→ 401，绝不降级放行。
+    const logs = [];
+    const guard = createRouteGuard({ get: () => undefined }, (line) => { logs.push(line); });
     const looseRes = mkRes();
-    check('服务不可用时放行（降级，不锁死设置页）', looseGuard({ method: 'GET', headers: { host: 'h:1' } }, looseRes) === true, String(looseRes.status));
-
-    // 2) 服务在、验签失败 → 401。
-    const strictGuard = createRouteGuard(mkCtx({ isAuthenticated: () => false }), () => {});
-    const denyRes = mkRes();
-    check('未登录 → 401', strictGuard({ method: 'GET', headers: { host: 'h:1' } }, denyRes) === false && denyRes.status === 401, String(denyRes.status));
+    check('缺 Peer → 401（fail-closed，不再降级放行）',
+      guard(mkReq(), looseRes) === false && looseRes.status === 401, String(looseRes.status));
+    const secondRes = mkRes();
+    guard(mkReq(), secondRes);
+    check('缺 Peer 告警只记一次（不刷屏）', logs.length === 1, 'logs=' + String(logs.length));
     check('401 文案与 DSH 自己的一致（排障时不会误判成插件坏了）',
-      String(denyRes.body).includes('dsh web authentication required'));
+      String(looseRes.body).includes('dsh web authentication required'));
 
-    // 3) 验签通过 → 放行。
-    const okGuard = createRouteGuard(mkCtx({ isAuthenticated: () => true }), () => {});
-    const okRes = mkRes();
-    check('已登录 → 放行', okGuard({ method: 'GET', headers: { host: 'h:1' } }, okRes) === true);
+    // 2) 宿主 auth: 'required' 准入后把 Peer 作为 handler 第三参传入；拿到 Peer 即放行。
+    const peerRes = mkRes();
+    check('同源且拿到 Peer → 放行', guard(mkReq(), peerRes, { id: 'peer-1' }) === true && peerRes.status === 0);
 
-    // 3b) 服务名的两种拼法都要认（实装踩过：按插件名取不到 → 静默降级 → 鉴权形同虚设）。
-    const byPluginName = createRouteGuard(mkCtx({ isAuthenticated: () => true }, 'client-connection'), () => {});
-    check('服务名写成 client-connection 也能拿到', byPluginName({ method: 'GET', headers: { host: 'h:1' } }, mkRes()) === true);
-    const byServiceName = createRouteGuard(mkCtx({ isAuthenticated: () => false }, 'connection'), () => {});
-    const svcRes = mkRes();
-    check('服务名写成 connection 时确实在验签（未登录 → 401）',
-      byServiceName({ method: 'GET', headers: { host: 'h:1' } }, svcRes) === false && svcRes.status === 401, String(svcRes.status));
-
-    // 4) 跨站请求（Origin 与 Host 不同）直接拒，连验签都不做。
-    let called = 0;
-    const spyGuard = createRouteGuard(mkCtx({ isAuthenticated: () => { called += 1; return true; } }), () => {});
+    // 3) 跨站请求直接拒，即使带了 Peer。
     const crossRes = mkRes();
-    check('跨站 Origin → 401', spyGuard({ method: 'POST', headers: { host: 'a:1', origin: 'http://evil.test' } }, crossRes) === false && crossRes.status === 401);
-    check('跨站请求不消耗验签', called === 0, 'called=' + String(called));
+    check('跨站 Origin → 401', guard(mkReq({ origin: 'http://evil.test' }), crossRes, { id: 'peer-1' }) === false && crossRes.status === 401);
+    const nullRes = mkRes();
+    check('Origin: null → 401', guard(mkReq({ origin: 'null' }), nullRes, { id: 'peer-1' }) === false && nullRes.status === 401);
+    const refererRes = mkRes();
+    check('跨站 Referer → 401', guard(mkReq({ referer: 'http://evil.test/x' }), refererRes, { id: 'peer-1' }) === false && refererRes.status === 401);
     const sameRes = mkRes();
-    check('同源 Origin → 放行', spyGuard({ method: 'GET', headers: { host: 'a:1', origin: 'http://a:1' } }, sameRes) === true);
+    check('同源 Origin + Peer → 放行', guard(mkReq({ origin: 'http://h:1' }), sameRes, { id: 'peer-1' }) === true);
+    const curlRes = mkRes();
+    check('不带 Origin/Referer（curl）+ Peer → 放行（交给宿主 Peer 判定）', guard(mkReq(), curlRes, { id: 'peer-1' }) === true);
   }
 
   const unmounted = settingsMount.unregister;
@@ -1504,7 +1495,10 @@ const QQ_HEADER_RE = /^\[[^\]]*\]\s*/;
   ];
   const silentAgent = {
     id: failSession, guards: [], status: 'idle',
-    ctx: { tools: { guard(fn) { silentAgent.guards.push(fn); return () => {}; } } },
+    ctx: {
+      tools: { guard(fn) { silentAgent.guards.push(fn); return () => {}; } },
+      get(name) { return name === 'tools' ? silentAgent.ctx.tools : undefined; },
+    },
     session: {
       get seq() { return failMessages.length; },
       deriveMessages: () => failMessages.slice(),

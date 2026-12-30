@@ -36,8 +36,8 @@
 
 ### 验证情况
 
-- **自动化测试 52 个套件 / 2196 项全部通过**（`npm test` = `node test/run-all.mjs`；CI 在 Node 22 / 24 双版本上跑）：
-  下面按关注点分组列出，**只列有代表性的组**，不是逐套件清单 —— 所以分项相加**不等于** 2196。
+ - **自动化测试 65 个套件 / 2840 项全部通过**（`npm test` = `node test/run-all.mjs`；CI 在 Node 22 / 24 双版本上跑）：
+  下面按关注点分组列出，**只列有代表性的组**，不是逐套件清单 —— 所以分项相加**不等于** 2840。
   要完整逐套件数字看 [DEVELOPMENT.md](DEVELOPMENT.md) 的套件表（那 49 行相加正好等于总数）。
   - 协议适配器 335 项：正向 WebSocket 24 ／ 反向 19（含半开回收）／ OneBot 12 30 ／ Satori 70 ／ Milky 83 ／ QQ 官方 109
   - Host 插件端到端 172 项（假 ctx + 真适配器 + Config 契约 + 配置热更新 + 废弃配置清理 + 默认准入 fail-closed + 入站限流 + 点名判定与白名单次序 + 路由鉴权闸门；能解析到 `@deepseek-ai/dsh-tools` 时会多跑 9 个工具注册断言）
@@ -66,7 +66,7 @@
     修复后改用 `-ws<哈希>` id 重建（见 CHANGELOG 0.9.2）。
 - **0.2.1-rc.3 兼容复核**：在隔离 `DSH_HOME`（独立 profile，未连协议端）装 rc.3 + 本插件，
   启动日志 9 个工具注册齐全、适配器 ready、无报错；插件启动会自检并打印实际 DSH 版本与判定，
-  判定范围来自 `lib/shared/compat.js` 的两个常量，不逐版本硬编码；DSH 0.4 的 timer 服务改名也在该模块里按运行时版本选择注入名（`timerServiceFor`）。
+  判定范围来自 `lib/shared/compat.js` 的两个常量（现收窄为 DSH 0.4-only：`0.4.0-0 <= v < 0.5.0-0`），不逐版本硬编码；DSH 0.4 的 timer 服务名固定为 `std:timer`（插件 `inject` 静态声明）。
 - 打包与组合校验：`dsh --profile web --dump-config` 接受插件行与 preset 行；
   解包到 profile 后 `@deepseek-ai/dsh-tools` 可解析；客户端清单通过 `dsh.client` 校验。
 - 核对过的上游文档：[OneBot 11 鉴权规范](https://github.com/botuniverse/onebot-11)、
@@ -166,7 +166,7 @@ No source code from third-party projects was copied into this repository.
 | Tools verified | `qqbot` / `qqconfig` / `qqgroup` / `qq_websearch` / `qq_webfetch` / `qq_imgsearch` / `qq_history` / `qq_draw` / `qqauth` — all nine registered |
 
 - **Verification:** the browser settings page was **manually confirmed on a real device**.
-  **52 suites / 2196 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
+  **65 suites / 2840 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
   covering the forward/reverse WebSocket adapter, the Host plugin (fake `ctx` + real adapter + Config contract
   + config hot reload), the settings page, the permission/group-management subsystem, HTTP/proxy, multi-engine
   search parsing, the image-gen engine (retry / poll / response parsing), the sticker library (hash-indexed incremental tagging, GIF first-frame transcode), the adapter write scheduler (small-frame priority, 64 KB chunking), the proactive-speak wiring (host persona reuse, dependency-key assertions) and the session-id workspace fallback.

@@ -2,7 +2,7 @@
 
 面向要**改代码、跑测试、发版**的人。只是想用起来请看 [README.md](../README.md)。
 
-- 运行时：**Node 22+**（依赖内置 `WebSocket` / `fetch`），插件要求 **DSH ≥ 0.2.0-rc.2 且 < 0.4.0**。
+- 运行时：**Node 22+**（依赖内置 `WebSocket` / `fetch`），插件要求 **DSH ≥ 0.4.0-0 且 < 0.5.0-0**（0.4-only，不再兼容 0.2 / 0.3）。
 - 运行时依赖只有 `@deepseek-ai/schemastery`（Config schema）；`@deepseek-ai/dsh-tools` 可选，缺失时自动降级（少几个模型工具，消息照常收发）。
 
 ## 1. 本地开发
@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（52 个套件 / 2196 项）
+## 2. 测试（65 个套件 / 2840 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -627,7 +627,7 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 | `lib/transport/onebot-adapter.mjs` | 兼容入口（一行 import 到 `adapters/onebot11.mjs`） |
 | **公共层** | |
 | `lib/shared/http.js` | HTTP 传输机制：直连 / CONNECT 代理隧道 / 超时 / 体积上限（判定在 `valve/network/policy.js`） |
-| `lib/shared/compat.js` | DSH 版本兼容自检（只维护两个常量；按运行时版本选择 `timer` / `std:timer` 注入名） |
+| `lib/shared/compat.js` | DSH 版本兼容自检（只维护两个常量；只面向 DSH 0.4+，timer 服务固定 `std:timer`） |
 | `lib/shared/imagemeta.js` | 图像元信息：扩展名 ↔ mediaType、按真实内容嗅探格式（不信扩展名） |
 | `lib/shared/gif.js` | GIF 解码（纯 JS）：调色板 / 透明索引 / 隔行 / 局部帧合成，第 N 帧 → RGBA，首帧 → PNG |
 | `lib/shared/png.js` | 手写 PNG 编码器（RGBA / 8bit / 无滤波，只用 `zlib.deflateRawSync`） |
@@ -682,11 +682,11 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 
 ## 12. 兼容性
 
-- **DSH 版本**：要求 `>= 0.2.0-rc.2 < 0.5.0`（0.4.0-rc.1 实测通过）。插件启动时读实际版本并判定，日志形如
-  `[dsh-qq-bot] 运行于 DSH 0.4.0-rc.1（在声明支持范围 0.2.0-rc.2 <= v < 0.5.0-0 内）`；`qqbot status` 的 `runtime` 字段给同一结论。
-  支持范围只维护 `lib/shared/compat.js` 的 `SUPPORT_FLOOR` / `SUPPORT_CEILING`；DSH 0.4 起 timer 服务改名 `std:timer`，插件按运行时版本注入 `std:timer`（0.4+）或 `timer`（0.2/0.3）。识别失败或超范围只提示，不影响收发消息。
-- **Web 路由鉴权（0.2.2-rc.2+）**：DSH 移除了 `connection.browserAuth`，具名路由默认 `auth: 'required'` 并在准入后把 Peer 作为 handler 第三参传入；插件路由识别 Peer 即放行，老版本回退到 `browserAuth.isAuthenticated`，两者都取不到时按原策略降级/拒绝。
-- **工具注册与闸门（0.8.0 起）**：注册先 `ctx.get('tools')`，未就绪用 `ctx.inject(['tools'], …)` 动态挂载；闸门走 `agent.ctx.get('tools').guard(…)`，取不到才回退 `agent.ctx.tools`。`tools` 仍是可选服务：没有它插件照常收发消息，只是少几个模型工具。
+- **DSH 版本**：要求 `>= 0.4.0-0 < 0.5.0-0`（0.4.0-rc.1 实测通过；只面向 0.4+，不维护 0.2 / 0.3 兼容分支）。插件启动时读实际版本并判定，日志形如
+  `[dsh-qq-bot] 运行于 DSH 0.4.0-rc.1（在声明支持范围 0.4.0-0 <= v < 0.5.0-0 内）`；`qqbot status` 的 `runtime` 字段给同一结论。
+  支持范围只维护 `lib/shared/compat.js` 的 `SUPPORT_FLOOR` / `SUPPORT_CEILING`；DSH 0.4 的 timer 服务名固定为 `std:timer`（插件 `inject` 静态声明，不再按版本切换）。识别失败或超范围只提示，不影响收发消息。
+- **Web 路由鉴权（DSH 0.4+）**：具名路由默认 `auth: 'required'`，WebServer 准入后把 Peer 作为 handler 第三参传入；插件路由识别 Peer 即放行并保留 Origin/Referer 同源校验，拿不到 Peer 一律 401（fail-closed，不再回退已移除的 `connection.browserAuth`）。
+- **工具注册与闸门（0.8.0 起）**：注册先 `ctx.get('tools')`，未就绪用 `ctx.inject(['tools'], …)` 动态挂载；闸门统一走 `agent.ctx.get('tools').guard(…)`（不再读 `agent.ctx.tools` 属性回退）。`tools` 仍是可选服务：没有它插件照常收发消息，只是少几个模型工具。
 - **旧会话不会被删**：旧版本建的 QQ 会话可能绑在别的工作区。插件检测到 `belongs to "…"` 时**不动旧会话**（历史完整保留），改用工作区限定的 id（`qqbot-group-<群号>-ws<6位哈希>`）新建一条，重试一次即成功，日志写明。
 
 ## 13. 部署备注
