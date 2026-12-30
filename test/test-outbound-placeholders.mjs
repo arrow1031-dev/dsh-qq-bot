@@ -367,11 +367,17 @@ console.log('\n13. HTML 风格 [/img/] / [/br/] 占位符（新语法 + 拦截�
   check('显式编号与 FIFO 混用逆序也能各绑各的',
     r2.bound.length === 2 && r2.blocks[1].type === 'sticker' && r2.blocks[1].data.file === 'base64://STICK'
       && r2.blocks[3].type === 'image' && r2.blocks[3].data.file === 'base64://DRAW', json(r2.blocks));
-  const r3 = parseInline('上[/br/]下', []);
-  check('[/br/] 变成本气泡内换行（不依赖条目表、不拆消息）',
-    r3.lineBreaks === 1 && r3.blocks.length === 1 && r3.blocks[0].text === '上\n下' && r3.unresolved.length === 0, json(r3));
+  const r3 = parseInline('第一句[/br/]第二句', []);
+  check('[/br/] 任意位置断开成多条消息/气泡（不要求行末）',
+    r3.splitCount === 1 && r3.blocks.map((b) => b.type).join(',') === 'text,split,text'
+      && r3.blocks[0].text === '第一句' && r3.blocks[2].text === '第二句' && r3.unresolved.length === 0, json(r3));
+  const r3b = parseInline('第一句[/br/]\n第二句', []);
+  check('[/br/] 后的换行被吃掉', r3b.splitCount === 1 && r3b.blocks[2].text === '第二句', json(r3b.blocks));
+  const r3c = parseInline('前[/img/][/br/]后', [entries[0]]);
+  check('[/br/] 与媒体占位符共存：同一块序列按媒体后断开',
+    r3c.splitCount === 1 && r3c.blocks.map((b) => b.type).join(',') === 'text,image,split,text', json(r3c.blocks));
   const r4 = parseInline('甲\\[/br/]乙', []);
-  check('转义 \\[/br/] 输出字面不换行', r4.lineBreaks === 0 && r4.blocks[0].text === '甲[/br/]乙', json(r4.blocks));
+  check('转义 \\[/br/] 输出字面不切分', r4.splitCount === 0 && r4.blocks.length === 1 && r4.blocks[0].text === '甲[/br/]乙', json(r4.blocks));
   const r5 = parseInline('前[/img/]后', []);
   check('未绑定的 [/img/] 被丢弃、不把占位符原样留下，正文保留',
     r5.blocks.length === 1 && r5.blocks[0].text === '前后' && r5.unresolved.length === 1 && r5.unresolved[0].reason === 'suppressed_media_placeholder'
@@ -387,9 +393,9 @@ console.log('\n13. HTML 风格 [/img/] / [/br/] 占位符（新语法 + 拦截�
   const r9 = parseInline('a[/img/]b[/img/]c', entries);
   check('同标签多个 [/img/] 按 FIFO 各消费一次',
     r9.blocks.map((b) => b.type).join(',') === 'text,image,text,sticker,text' && r9.bound.length === 2, json(r9.blocks));
-  check('containsInlineMediaPlaceholder 识别 [/img/]、[/img#2/] 与 [/br/]，转义不算',
+  check('containsInlineMediaPlaceholder 识别 [/img/]、[/img#2/]，转义与 [/br/] 不算媒体',
     containsInlineMediaPlaceholder('[/img/]') === true && containsInlineMediaPlaceholder('a[/img#2/]b') === true
-      && containsInlineMediaPlaceholder('[/br/]') === true && containsInlineMediaPlaceholder('\\[/img/]') === false);
+      && containsInlineMediaPlaceholder('[/br/]') === false && containsInlineMediaPlaceholder('\\[/img/]') === false);
   const esc = escapeBoundLabels('a[/img/]b[/br/]', ['img', 'br']);
   check('escapeBoundLabels/unescape 支持新语法 [/img/] [/br/] 往返',
     esc === 'a\\[/img/]b\\[/br/]' && unescapeBoundLabels(esc) === 'a[/img/]b[/br/]', esc);

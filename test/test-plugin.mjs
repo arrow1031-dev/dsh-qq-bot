@@ -1144,7 +1144,7 @@ const QQ_HEADER_RE = /^\[[^\]]*\]\s*/;
       JSON.stringify(visionReply.slice(0, 240)));
   }
 
-  console.log('\n4b2. 回复别人时，被回复消息的图片也被识别并入');
+  console.log('\n4b2. 回复别人时，被回复消息的图片不再自动识别，改为引用上下文提示走 qq_history');
   mock.history.length = 0;
   mock.extraMessages.length = 0;
   const repImgMsg = 600070;
@@ -1152,27 +1152,32 @@ const QQ_HEADER_RE = /^\[[^\]]*\]\s*/;
     message: [{ type: 'image', data: { url: 'https://example.com/cat.png' } }], raw_message: '[图片]',
     sender: { user_id: 44444, nickname: '小红', card: '' } });
   const streamsBefore2 = visionCalls.filter((c) => c.kind === 'stream').length;
+  const refsBefore2 = visionRefs.length;
   const sentBefore2 = mock.sent.length;
   await fetch(mock.httpUrl + '/__inject', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ message_type: 'group', group_id: 33333, user_id: 22222, nickname: '小明',
       message: [{ type: 'reply', data: { id: repImgMsg } }, { type: 'at', data: { qq: '10000' } }] }),
   });
-  const sent2 = await waitFor(() => (mock.sent.length > sentBefore2 ? mock.sent.slice(sentBefore2) : null), 15000, '被回复图片识别');
-  check('回复别人 + 被回复消息带图：触发处理', sent2.length > 0 && sent2[0].action === 'send_group_msg', JSON.stringify(sent2));
-  check('被回复消息的图片也被识别（stream 调用 +1）',
-    visionCalls.filter((c) => c.kind === 'stream').length === streamsBefore2 + 1,
-    'stream 总数=' + visionCalls.filter((c) => c.kind === 'stream').length);
+  const sent2 = await waitFor(() => (mock.sent.length > sentBefore2 ? mock.sent.slice(sentBefore2) : null), 15000, '被回复图片不自动识别');
+  check('回复别人 + 被回复消息带图：仍触发处理', sent2.length > 0 && sent2[0].action === 'send_group_msg', JSON.stringify(sent2));
+  check('被回复消息的图片不再自动下载/识别（vision stream 与附件数都不增加）',
+    visionCalls.filter((c) => c.kind === 'stream').length === streamsBefore2 && visionRefs.length === refsBefore2,
+    'stream=' + String(visionCalls.filter((c) => c.kind === 'stream').length - streamsBefore2) + ' refs=' + String(visionRefs.length - refsBefore2));
   const text2 = textOf(sent2[0]);
-  check('被回复图片的识别文本并入 Agent 输入', text2.includes('【视觉识别】画面里是一只白猫'), JSON.stringify(text2.slice(0, 200)));
-  check('被回复图片不再以 [图片] 占位塞进消息文本（改由视觉识别并入）', !text2.includes('[图片]'), JSON.stringify(text2.slice(0, 200)));
+  check('不再把被回复图片描述/图片段塞进消息文本',
+    !text2.includes('【视觉识别】') && !text2.includes('[被回复消息的图片]') && !text2.includes('[图片描述]\n（被回复消息）'),
+    JSON.stringify(text2.slice(0, 280)));
+  check('引用隐藏上下文带上被回复消息 id 与图片数，并引导模型调 qq_history 指定范围',
+    text2.includes('消息 id=600070') && text2.includes('1 张图片') && text2.includes('from_message_id=600070') && text2.includes('to_message_id=600070'),
+    JSON.stringify(text2.slice(0, 320)));
   {
-    const replyRef = visionRefs[visionRefs.length - 1];
-    const replyName = replyRef === undefined ? '' : replyRef.name;
-    check('显式识图模型路径：被回复消息的图片单列一段并带 sha1 名',
-      text2.includes('[被回复消息的图片] ' + replyName), JSON.stringify(text2.slice(0, 260)));
-    check('显式识图模型路径：被回复图片的描述也归到底部并标明来源',
-      text2.includes('[图片描述]\n（被回复消息）<' + replyName + '> 【视觉识别】'), JSON.stringify(text2.slice(0, 320)));
+    const quoteAgent2 = agents.get('qqbot-group-33333');
+    const preStep2 = Array.isArray(quoteAgent2 && quoteAgent2.lastPreStepMessages) ? quoteAgent2.lastPreStepMessages : [];
+    const quoteSnap2 = preStep2.find((m) => m && m.source && m.source.kind === 'qq-quote-context');
+    check('被回复图片提示走 qq-quote-context snapshot（模型可见、用户对话框不见）',
+      quoteSnap2 !== undefined && quoteSnap2.source.form === 'snapshot' && quoteSnap2.content[0].text.includes('from_message_id=600070'),
+      JSON.stringify(quoteSnap2 && quoteSnap2.content[0].text.slice(0, 200)));
   }
 
   console.log('\n4b2a. 识别文本不重复（text-delta 与 block-end 只能二选一）');

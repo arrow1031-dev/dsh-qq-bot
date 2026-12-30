@@ -208,13 +208,13 @@ console.log('\n7. 模型提示段：buildReplyHints 动态读配置且稳定（�
   const a = buildReplyHints(cfg11);
   const b = buildReplyHints(cfg11);
   check('同一配置下两次构建逐字相同（不随回合变化 → 缓存稳定）', a === b && a.length > 0);
-  check('提示含 [切] 用法、[/br/] 换行与转义', a.includes('[切]') && a.includes('行末') && a.includes('\\[切]') && a.includes('[/br/]') && a.includes('\\[/br/]'));
+  check('提示含 [/br/] 分气泡与转义（不再提 cut）', a.includes('[/br/]') && a.includes('\\[/br/]') && !a.includes('[/cut/]') && !a.includes('[/split/]'));
   check('提示含 HTML 风格行内占位符用法、多图编号与字面转义',
     a.includes('[/img/]') && a.includes('[/img#2/]') && a.includes('\\[/img/]') && a.includes('同一条消息') && a.includes('[/br/]'));
   const qqDefault = buildReplyHints({ protocol: 'qq-official', reply: { inlineSequence: false } });
   check('qq-official 默认：提示说明会原地降级为文字标签', qqDefault.includes('降级为文字标签') && qqDefault.includes('[/img/]'));
   const qqSeq = buildReplyHints({ protocol: 'qq-official', reply: { inlineSequence: true } });
-  check('qq-official + inlineSequence：提示改为有序多条消息', qqSeq.includes('拆成多条消息') && qqSeq.includes('[切]') && qqSeq !== qqDefault);
+  check('qq-official + inlineSequence：提示改为有序多条消息', qqSeq.includes('拆成多条消息') && qqSeq.includes('[/br/]') && qqSeq !== qqDefault);
 
   // ensureReplyHintsSection：挂成独立 section（provider 函数），重复调用不重复挂
   const makeAgent = () => ({ ctx: { sections: [] } });
@@ -315,7 +315,7 @@ console.log('\n8. 工具可返回行内占位符：qq_sticker send=false（qq_dr
   }
 }
 
-console.log('\n9. 单回合绘图+表情包共存、[/br/] 换行、拦截/未登记占位符不泄漏');
+console.log('\n9. 单回合绘图+表情包共存、[/br/] 分气泡、拦截/未登记占位符不泄漏');
 {
   const frame = { message_type: 'group', group_id: '777', message_id: 'm1' };
   const reg = createReplyMediaRegistry();
@@ -323,28 +323,29 @@ console.log('\n9. 单回合绘图+表情包共存、[/br/] 换行、拦截/未�
   const sticker = reg.add('group-9', { kind: 'sticker', label: '表情包', data: { file: 'base64://STICK' }, sticker: true });
   check('同回合绘图+表情包 token 不冲突（[/img/]、[/img#2/]）', draw.token === '[/img/]' && sticker.token === '[/img#2/]', json({ draw, sticker }));
   const taken = reg.take('group-9');
-  const combined = await runOutbound('onebot11', {}, frame, '看图' + draw.token + '[/br/]' + '表情' + sticker.token, { quote: false, placeholders: taken });
-  check('绘图+表情包+br 同帧单气泡保序：文字/图片交错且换行正确、无占位符残留',
+  const combined = await runOutbound('onebot11', {}, frame, '看图' + draw.token + '表情' + sticker.token, { quote: false, placeholders: taken });
+  check('绘图+表情包同帧单气泡保序：文字/图片交错且无占位符残留',
     combined.frames.length === 1 && Array.isArray(combined.frames[0].message)
       && combined.frames[0].message.map((s) => s.type).join(',') === 'text,image,text,image'
       && combined.frames[0].message[0].data.text === '看图'
       && combined.frames[0].message[1].data.file === 'base64://DRAW'
-      && combined.frames[0].message[2].data.text === '\n表情'
+      && combined.frames[0].message[2].data.text === '表情'
       && combined.frames[0].message[3].data.file === 'base64://STICK'
       && !JSON.stringify(combined.frames).includes('[/img'), json(combined.frames[0]));
   const reg2 = createReplyMediaRegistry();
   const draw2 = reg2.add('group-9', { kind: 'image', label: '图片', data: { file: 'base64://DRAW2' } });
   const sticker2 = reg2.add('group-9', { kind: 'sticker', label: '表情包', data: { file: 'base64://STICK2' }, sticker: true });
   const taken2 = reg2.take('group-9');
-  const reversed = await runOutbound('onebot11', {}, frame, '表情' + sticker2.token + '[/br/]' + '图' + draw2.token, { quote: false, placeholders: taken2 });
+  const reversed = await runOutbound('onebot11', {}, frame, '表情' + sticker2.token + '图' + draw2.token, { quote: false, placeholders: taken2 });
   check('把 [/img#2/] 放前、[/img/] 放后仍各绑各的（不串图）',
     reversed.frames.length === 1 && reversed.frames[0].message.map((s) => s.type).join(',') === 'text,image,text,image'
       && reversed.frames[0].message[1].data.file === 'base64://STICK2'
-      && reversed.frames[0].message[2].data.text === '\n图'
+      && reversed.frames[0].message[2].data.text === '图'
       && reversed.frames[0].message[3].data.file === 'base64://DRAW2', json(reversed.frames[0]));
-  const brOnly = await runOutbound('onebot11', { bubbleSplit: true, bubbleGapMinMs: 0, bubbleGapMaxMs: 0 }, frame, '第一行[/br/][/br/]第二行', { quote: false });
-  check('[/br/] 变换行且不触发自动气泡拆分（同一气泡保留换行）',
-    brOnly.frames.length === 1 && brOnly.frames[0].text === '第一行\n\n第二行' && !('message' in brOnly.frames[0]), json(brOnly.frames));
+  const brOnly = await runOutbound('onebot11', { bubbleSplit: true, bubbleGapMinMs: 0, bubbleGapMaxMs: 0 }, frame, '第一行[/br/]第二行', { quote: false });
+  check('[/br/] 断成两条独立消息（即使开着自动气泡拆分也不泄漏格式符）',
+    brOnly.frames.length === 2 && brOnly.frames[0].text === '第一行' && brOnly.frames[1].text === '第二行'
+      && !JSON.stringify(brOnly.frames).includes('[/br/]'), json(brOnly.frames));
   const dropped = await runOutbound('onebot11', {}, frame, '正文[/img/]继续[/img#2/]', { quote: false });
   check('被拦截/未登记的 [/img/] 占位符不原样输出，只发文字',
     dropped.frames.length === 1 && dropped.frames[0].text === '正文继续' && !('message' in dropped.frames[0])
@@ -361,6 +362,21 @@ console.log('\n9. 单回合绘图+表情包共存、[/br/] 换行、拦截/未�
   const textKept = await runOutbound('onebot11', {}, frame, '只发文字[/img/]', { quote: false });
   check('表情包/图片被拦时整句文字仍照常发出（只拦图不拦文本）',
     textKept.frames.length === 1 && textKept.frames[0].text === '只发文字' && !('message' in textKept.frames[0]), json(textKept.frames));
+}
+
+console.log('\n10. 分气泡格式符 [/br/]（行中可用、不泄漏）与普通换行');
+{
+  const frame = { message_type: 'group', group_id: '777', message_id: 'm1' };
+  const brInline = await runOutbound('onebot11', {}, frame, '第一句[/br/]第二句', { quote: false });
+  check('行中 [/br/] 切成两条独立消息且不残留原文',
+    brInline.frames.length === 2 && brInline.frames[0].text === '第一句' && brInline.frames[1].text === '第二句'
+      && !JSON.stringify(brInline.frames).includes('[/br/]'), json(brInline.frames));
+  const brNl = await runOutbound('onebot11', {}, frame, '第一句[/br/]\n第二句', { quote: false });
+  check('[/br/] 后紧跟换行时换行被吃掉，第二条不臃肿',
+    brNl.frames.length === 2 && brNl.frames[0].text === '第一句' && brNl.frames[1].text === '第二句', json(brNl.frames));
+  const plainNl = await runOutbound('onebot11', {}, frame, '第一行\n第二行', { quote: false });
+  check('同气泡普通换行不做占位符处理（仍是旧的一条消息带换行）',
+    plainNl.frames.length === 1 && plainNl.frames[0].text === '第一行\n第二行', json(plainNl.frames));
 }
 
 console.log('\n' + pass + '/' + (pass + fail) + ' 项通过' + (skips > 0 ? '（另有 ' + skips + ' 项跳过）' : ''));

@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（84 个套件 / 3689 项）
+## 2. 测试（84 个套件 / 3694 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -64,7 +64,7 @@ npm test                   # 同上
 | `test-adapter-qq-official.mjs` | 128 | QQ 官方适配器（含回调重放防护、@ 判定、按钮帧、markdown 回退、附件上传与 file_type 分流、流式消息与 token 刷新） |
 | `test-adapter-acid-uds.mjs` | 30 | acid-uds 适配器（UDS + 4 字节长度帧）：握手、事件→message 帧、send 载荷、action 透传与不支持动作、ping/shutdown |
 | `test-action-priority.mjs` | 10 | 适配器写调度：大帧整帧原子写（不切片，帧完整性）、小帧在帧边界插队、空闲时一片直写、动作往返与超时如实报错 |
-| `test-plugin.mjs` | 192 | Host 半边：假 ctx + 真适配器 + 真 `lib/index.js`（入口薄壳 → `lib/gateway/plugin.js`），含 Config 契约、热更新、10 个工具、适配器重启、默认准入 fail-closed、入站限制、点名判定（按段而非字符串）、群白名单次序、引用正文经 agent/pre-step 动态上下文注入（不塞进用户正文），以及设置页模板路由（200 / 405 / 只回模板不回配置 / 注销）与路由鉴权闸门（DSH 0.4-only：Peer 准入 + 同源校验，缺 Peer fail-closed）（解析不到 `@deepseek-ai/dsh-tools` 的裸克隆里为 166 项，另有 6 次 `[SKIP]`（那 6 次守着 26 条断言，所以 `run-all` 用单独一套基线 `SUITE_BASELINE_SKIPPED`）） |
+| `test-plugin.mjs` | 191 | Host 半边：假 ctx + 真适配器 + 真 `lib/index.js`（入口薄壳 → `lib/gateway/plugin.js`），含 Config 契约、热更新、10 个工具、适配器重启、默认准入 fail-closed、入站限制、点名判定（按段而非字符串）、群白名单次序、引用正文经 agent/pre-step 动态上下文注入（不塞进用户正文；被回复图片不自动识别，只给消息 id/图片数提示走 qq_history），以及设置页模板路由（200 / 405 / 只回模板不回配置 / 注销）与路由鉴权闸门（DSH 0.4-only：Peer 准入 + 同源校验，缺 Peer fail-closed）（解析不到 `@deepseek-ai/dsh-tools` 的裸克隆里为 165 项，另有 6 次 `[SKIP]`（那 6 次守着 26 条断言，所以 `run-all` 用单独一套基线 `SUITE_BASELINE_SKIPPED`）） |
 | `test-client.mjs` | 197 | 客户端设置页：模拟模块加载器 + 最小 React 渲染 + 四档标签（字段来自服务端模板）+ 只写密钥护栏 + 纯数字名单校验 + 一键还原默认 + 两段式 provider/model 配对与未知值保留 |
 | `test-chunk.mjs` | 15 | 回复分条：短文本原样 / 长文本不超限且不丢行 / 代码块围栏成对 / 表格不切行 / 超长单行硬切 / 未闭合围栏兜底 |
 | `test-bubbles.mjs` | 16 | 回复气泡拆分：空行切 2–3 段、每段单行且 ≤80 字、代码块 / 表格 / 列表 / 标题 / 引用块整条不拆 |
@@ -72,12 +72,12 @@ npm test                   # 同上
 | `test-msgid-cache.mjs` | 13 | 入站去重：首见/复见、TTL 过期、有界淘汰、空 id、重复不延 TTL |
 | `test-stream-bridge.mjs` | 20 | 官方 v2 私聊流式桥：增量合并、节流、done 收尾、失败停用、取消；shouldStream 能力判据（P2-1 后走 ProtocolCapabilities） |
 | `test-message-codec.mjs` | 43 | 入站消息编解码（P0-2 + R3 生产接线）：renderParts 四种 style 内联保序、labelImagePlaceholders（只替换 min(图片数,出现次数) + 剩余文件名补尾 + 字面占位符转义）、摘要统一入口；生产接线等价（segments.mjs `segmentsToText`/`summarizeSegments`、proactive 摘要转发、tools/runtime 历史摘要转发、turn-runtime 图片占位符标注） |
-| `test-outbound-placeholders.mjs` | 143 | 出站行内占位符（P0-2）：解析 / 复合别名 / 显式 #n 绑定 / FIFO / 转义 / 未绑定保留 / 能力降级（expandEntry / flattenBlocks）/ 保序切块不切开占位符；HTML 风格 `[/img/]` / `[/img#n/]` / `[/br/]` 新语法、绘图与表情包混排绑定、未绑定新语法图片占位符丢弃不泄漏、`[/br/]` 换行；协议能力降级 |
+| `test-outbound-placeholders.mjs` | 145 | 出站行内占位符（P0-2）：解析 / 复合别名 / 显式 #n 绑定 / FIFO / 转义 / 未绑定保留 / 能力降级（expandEntry / flattenBlocks）/ 保序切块不切开占位符；HTML 风格 `[/img/]` / `[/img#n/]` / `[/br/]` 新语法、绘图与表情包混排绑定、未绑定新语法图片占位符丢弃不泄漏、`[/br/]` 任意位置分气泡（旧 `[切]` 行末兼容）；协议能力降级 |
 | `test-outbound-translator.mjs` | 192 | 出站信封 / 能力表 / 翻译器（P0-2）：行内占位符单帧保序、qq-official 标签降级/有序多帧、纯文本快路径逐字段等于旧 sendReply 帧、`[切]` 分条、超长切条不切开媒体、引用只首帧、延迟元数据 |
 | `test-target.mjs` | 42 | 目标与会话路由纯函数（P0-2）：targetOfFrame / targetOfEntry（回合快照，不读会被覆盖的 entry.groupId）/ routeOf（safeSessionId + perChatSession 归并） |
 | `test-outbox.mjs` | 67 | 统一出站 outbox + OutboundService（P1-1）：echo 回执关联、超时/适配器退出标 accepted、action 帧、actionFirst 私聊回退、同会话串行队列、累积延迟调度、`[切]` 分条、同步发卡、快路径帧字段等价 |
 | `test-outbound-wiring.mjs` | 27 | P1-1 出站收口接线：auth-flow 私聊提示、flow-delivery 产物上传/摘要、qq-approval 卡片与回执、tools qqbot send / qq_sticker / qq_send_file、adapter-supervision 退出把在途回执交 outbox.adapterDown |
-| `test-inline-placeholders.mjs` | 55 | 开放行内占位符端到端：reply-media 登记消费（`[/img/]` / `[/img#n/]`）、文本+媒体单帧保序（onebot11/satori）、qq-official 默认标签降级与 inlineSequence 有序多帧、[切] 与媒体混发/转义/独立降级、流式遇媒体占位符自动关闭、模型提示段（动态读配置且稳定）、qq_sticker send=false 走闸门并返回占位符、被拦跳过不建占位符、同回合绘图+表情包+`[/br/]` 换行、未登记/被拦占位符不泄漏且文字照发（裸克隆 50：5 条工具断言跳过） |
+| `test-inline-placeholders.mjs` | 58 | 开放行内占位符端到端：reply-media 登记消费（`[/img/]` / `[/img#n/]`）、文本+媒体单帧保序（onebot11/satori）、qq-official 默认标签降级与 inlineSequence 有序多帧、[切] 与媒体混发/转义/独立降级、流式遇媒体占位符自动关闭、模型提示段（动态读配置且稳定）、qq_sticker send=false 走闸门并返回占位符、被拦跳过不建占位符、同回合绘图+表情包同泡保序、`[/br/]` 任意位置分气泡且不泄漏、同气泡普通换行保持旧行为、未登记/被拦占位符不泄漏且文字照发（裸克隆 53：5 条工具断言跳过） |
 | `test-image-hint-context.mjs` | 43 | 图片提示按需动态注入（P2-3）：`messageNeedsImageHint` 判定（image 块 / `[图片<name>]` / `[图片描述]` / `[被回复消息的图片]` / `[图片文件]`、裸 `[图片]` 不算）、snapshot 消息形态与闭合标签转义、纯文字零注入、带图一次/去重/新图再注入/配置热更新/留空不注入、无 `ctx.on` 回退内联（含引用块回退）与 `runTurn` 端到端 |
 | `test-flow-resume.mjs` | 68 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示注册契约（人格 / 风格 / 回复格式段的段名与 order 60/70/80、只注册一次、留空不注入、无服务静默跳过、失败不外抛），人格/风格改 provider 函数后的配置热更新、与宿主 order 100 不撞号及相对顺序稳定，以及图片提示改为 agent/pre-step 按需钩子（不再静态段） |
 | `test-proactive.mjs` | 76 | 主动发言纯逻辑（时间窗、判据、去重、两段式、人格优先级、表情包关键词与发送方式） |
@@ -135,7 +135,7 @@ npm test                   # 同上
 | `test-tool-registry.mjs` | 32 | ToolRegistry：TOOL_SPECS 声明表（顺序/条件/日志文案）、按声明挂载与 when/skipLog、disposer 逆序注销幂等、registerToolManaged 三条注册路径（ready/inject/fallback）、createTools 导出形状 |
 | `test-route-registry.mjs` | 51 | HttpRouteRegistry：4 组 6 条路由声明表、guard 缺失 fail-closed 拒绝挂载、guard 统一包装与方法 405 文案、注册失败回滚与日志、disposer 逆序注销幂等、4 个 routes-*.js 行为/文案保持、readJsonBody |
 | `test-services-split.mjs` | 53 | P1-5 拆分模块单测：shared/{errors,logger}、gateway/{route-kit,runtime/context,host-services,workspace-service,gate-edit,reply-probe,adapter-events,valve-wiring,notice-wiring,media-services,messaging-stack} 与 config 门面兼容 |
-| `test-reply-context.mjs` | 54 | 引用上下文统一 API（R4）：探针参数（reply-probe 与 collectReplyContext 同口径）与缓存、同会话归属校验与并帧（图片先留/同会话才并正文与发送者）、引用块单行化防注入与截断、提示词图片附加段（被回复图片/图片文件/图片描述）；引用块纯构造（`buildQuotedReplyBlock`）与 `quote-context` 的 agent/pre-step 动态注入（snapshot 形态、闭合标签转义、去重、未消费登记清理、缺 `ctx.on` 返回 false） |
+| `test-reply-context.mjs` | 55 | 引用上下文统一 API（R4）：探针参数（reply-probe 与 collectReplyContext 同口径）与缓存、同会话归属校验与并帧（被回复图片只记消息 id/数量，不存 URL/不自动识别）、引用块单行化防注入与截断、被回复图片隐藏提示（消息 id + `from/to_message_id` 引导走 `qq_history`）、本条消息图片文件/描述段；引用块纯构造（`buildQuotedReplyBlock`）与 `quote-context` 的 agent/pre-step 动态注入（snapshot 形态、闭合标签转义、去重、未消费登记清理、缺 `ctx.on` 返回 false） |
 | `test-hot-reload.mjs` | 19 | 配置热更新接线（R5）：监听 loader/volatile-update、刷新配置/复核闸门/重排主动发言与清理、仅连接方式变化才先停旧适配器再 250ms 后起新（restarts 归零）、错误隔离与注册失败降级 |
 | `test-observability.mjs` | 21 | 可观测状态（R5）：outbox 回执/在途统计、会话通知计数与在途（过滤 dedupeKey/正文/摘要）、回合队列计数、列表截断与缺服务/抛错降级；qqbot status 新增 outbox/notices/queue 且既有 JSON 形状兼容 |
 | `test-composition.mjs` | 20 | 组合根基础装配（R6）：state 初始形状、uid、transportKey 只认连接字段、currentAdapterPath、stickerGate、废弃配置清理调度（挂起去重/失败记日志）、node 路径解析 |
@@ -320,7 +320,7 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
       provider: ''   # 识图 provider（与 model 都留空 = 复用会话模型，图片当附件直接进会话）
       model: ''   # 识图模型 id（填了则先识别成文字再并入回复；须声明 input: [text, image]）
       # 两条路径共用：附件名/落盘名 = 内容 sha1 前 16 位 + 扩展名；正文 [图片] 占位符会换成 [图片<文件名>]
-      maxImages: 3   # 单条消息最多送入几张图
+      maxImages: 3   # 本条消息自动识图最多送入几张图（被回复消息图片由 qq_history 按需拉取）
       downloadTimeoutMs: 10000
     webSearch:
       # 搜索后端优先级：从上到下依次尝试，未注册 / 不可用 / 失败 / 整批无简介就降级到下一个。
@@ -487,7 +487,7 @@ Tavily 的 key 与 SauceNAO 同一套写法：设置页里是只写字段（`web
 - 当前群或当前私聊直读；**跨群**要「拥有者 / 高级管理员」，或「本人是该群管理员且该群在可管理范围」；别人的私聊只有拥有者 / 高级管理员能读。
 - 分页：`before_seq` 传上一页最旧的 `message_id`，返回的 `next_before` 是下一页游标。
 - 条数：`count` 默认 20，硬上限由 `history.maxCount`（默认 50，可配 1–200）控制，超过按上限截断。
-- 识图：默认锚定「触发本条回复的那条消息」往前 `history.scopeMessages` 条、最多 `history.imageLimit` 张；也可用 `from_message_id` / `to_message_id`（含端点，端点须在本次拉取到的历史里）指定聊天记录区间，拉取该区间内的图片（指定范围且未传 `image_limit` 时默认按 `history.maxImagesPerCall` 硬上限）。`image_limit` 可让模型在单次硬上限 `history.maxImagesPerCall`（默认 20，可配 1–50）内少拉，不能超过；每次调用分别计数，单回合多轮调用不累计封顶。
+- 识图：默认锚定「触发本条回复的那条消息」往前 `history.scopeMessages` 条、最多 `history.imageLimit` 张；也可用 `from_message_id` / `to_message_id`（含端点，端点须在本次拉取到的历史里）指定聊天记录区间，拉取该区间内的图片（指定范围且未传 `image_limit` 时默认按 `history.maxImagesPerCall` 硬上限）。`image_limit` 可让模型在单次硬上限 `history.maxImagesPerCall`（默认 20，可配 1–50）内少拉，不能超过；每次调用分别计数，单回合多轮调用不累计封顶。被回复消息带图时不会自动识别：引用隐藏上下文会给出被回复消息 id 与图片数，模型用 `from_message_id`/`to_message_id` 指定该消息 id 调 `qq_history` 查看。
 - 文件：下载的原图写入 `<QQ_msg>/qq-images/<会话id>/`，普通回合与主动发言通知回合结算时删除（超时/异常回合由定期 sweep 兜底）。
 
 ### qq_draw
@@ -640,7 +640,7 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 | `lib/gateway/inbound-limits.js` | 入站限制：限流窗口 / 队列深度 / 长度 / 提示去重（P3 2.4 第三阶段搬出） |
 | `lib/gateway/auth-flow.js` | 授权与流程：私聊提示、动态码、`/auth` `/flow`、授权续跑（P3 2.4 第三阶段搬出） |
 | `lib/gateway/artifact-collect.js` | 产物收集与打包：按 mtime 收新文件、异步 zip/tar（P3 2.4 第三阶段搬出） |
-| `lib/gateway/vision.js` | 识图两条路径：provider/model 都留空 → 图片作附件直传会话；至少填一项 → 下载后由视觉模型描述再并入（P3 2.4 第三阶段搬出） |
+| `lib/gateway/vision.js` | 本条消息图片自动识图两条路径（provider/model 都留空 → 附件直传会话；至少填一项 → 下载后由视觉模型描述再并入）+ `qq_history` 按需识图（被回复消息图片不自动抓取，由引用上下文提示消息 id 走 `qq_history`）（P3 2.4 第三阶段搬出） |
 | `lib/gateway/turn-runtime.js` | 回合运行时：acceptMessage（经 InboundPipeline）/ 提示词 / 中间发言 / runTurn / 行内占位符与 `[切]` 出站 / 图片清扫；extractReply 在 turn-runner |
 | `lib/gateway/outbound.js` / `target.js` / `turn-runner.js` | 统一出站门面 / 目标与会话路由纯函数 / 常规回合执行器（用户回合 + 通知回合共用队列、guest 作用域、notice 投递） |
 | `lib/gateway/admission/*.js` / `commands-registry.js` / `reply-media.js` / `reply-hints.js` / `image-hint-context.js` / `quote-context.js` | 入站准入 stage 管线 / 指令注册表 / 行内媒体登记 / 回复格式提示段 / 图片提示与引用正文 agent/pre-step 按需动态注入 |

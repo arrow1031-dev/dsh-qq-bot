@@ -99,7 +99,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-imagegen.mjs': 38,
   'test-imagemeta.mjs': 16,          // P0-5 新增
   'test-inbound-limits.mjs': 21,     // P0-5 新增
-  'test-inline-placeholders.mjs': 55, // P1-4 新增（裸克隆 50：5 条工具断言需 dsh-tools）
+  'test-inline-placeholders.mjs': 58, // P1-4 新增（裸克隆 53：5 条工具断言需 dsh-tools）
   'test-interim.mjs': 14,
   'test-message-codec.mjs': 43,
   'test-model-pick.mjs': 20,         // P0-5 新增
@@ -107,14 +107,14 @@ const SUITE_BASELINE = Object.freeze({
   'test-notice-service.mjs': 62,     // P1-2 新增；+2：通知回合结算清理图片缓存
   'test-moli.mjs': 24,               // P0-5 新增
   'test-msgid-cache.mjs': 13,
-  'test-outbound-placeholders.mjs': 143,
+  'test-outbound-placeholders.mjs': 145,
   'test-outbound-translator.mjs': 192,
   'test-outbox.mjs': 67,
   'test-outbound-wiring.mjs': 27,
   'test-observability.mjs': 21,       // R5 新增
   'test-owner-settings.mjs': 60,
   // 本机实测 172；裸克隆 26 条 SKIP 由上面的跳过数抵掉。
-  'test-plugin.mjs': 192,
+  'test-plugin.mjs': 191,
   'test-protocol-capabilities.mjs': 43, // P2-1 新增
   'test-proactive-round.mjs': 62,
   'test-proactive-wiring.mjs': 44,    // R6 后 30；+5 主动发言图提示/锚点；+9 qq_history 范围拉图/image_limit/配置化上限
@@ -122,7 +122,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-qq-approval.mjs': 57,
   'test-qq-send-file.mjs': 42,
   'test-qq-bind.mjs': 20,
-  'test-reply-context.mjs': 54,       // R4 新增；+13：引用块纯构造与 pre-step 动态上下文注入
+  'test-reply-context.mjs': 55,       // R4 新增；引用块纯构造/pre-step 注入 + 被回复图片隐藏提示
   'test-image-hint-context.mjs': 43, // P2-3 新增；+1：引用上下文无 pre-step 时的回退
   'test-qr-consistency.mjs': 10,
   'test-qr.mjs': 18,
@@ -161,14 +161,14 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   // 纯函数新套件（message-codec/outbound-placeholders/outbound-translator/target）不依赖 dsh-tools，
   // 裸克隆不会跳过断言；两套环境总数相同，同步登记以保持双表一致。
   'test-message-codec.mjs': 43,
-  'test-outbound-placeholders.mjs': 143,
+  'test-outbound-placeholders.mjs': 145,
   'test-outbound-translator.mjs': 192,
   'test-outbox.mjs': 67,
   'test-outbound-wiring.mjs': 17,
   'test-target.mjs': 42,
   // 裸克隆里 test-plugin 少 26 条（缺 @deepseek-ai/dsh-tools 时 6 次 skip() 一共跳过 26 条 check）。
   // 本机 190 是**另一张表**，本机跑永远查不出这张表过期 —— CI 上才第一次暴露（164 vs 146）。
-  'test-plugin.mjs': 166,
+  'test-plugin.mjs': 165,
   // P0-5：test-imagegen 第 8 节的 qq_imgsearch 工具级行为断言需要 @deepseek-ai/dsh-tools，
   // 裸克隆里 7 条标 [SKIP]，本机 38 条全跑。
   'test-imagegen.mjs': 31,
@@ -177,7 +177,7 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   'test-authority.mjs': 26,
   'test-admission-pipeline.mjs': 35,
   'test-vision-service.mjs': 16,
-  'test-inline-placeholders.mjs': 50,
+  'test-inline-placeholders.mjs': 53,
   // P2-3 新套件是纯函数 + 假 agent，不依赖 dsh-tools，两套环境总数相同，同步登记。
   'test-image-hint-context.mjs': 43,
   // P2-2 新套件（storage / adapter-client / tool-registry / route-registry）全部是纯逻辑，
@@ -187,7 +187,7 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   'test-tool-registry.mjs': 32,
   'test-route-registry.mjs': 51,
   // R4/R5/R6 新增套件同样是纯函数/假依赖，不依赖 @deepseek-ai/dsh-tools，双表数字相同。
-  'test-reply-context.mjs': 54,
+  'test-reply-context.mjs': 55,
   'test-hot-reload.mjs': 19,
   'test-observability.mjs': 21,
   'test-composition.mjs': 20,
