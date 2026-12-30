@@ -260,6 +260,15 @@ console.log('\n6. 端到端：runTurn 带图/纯文字（有钩子 vs 无钩子�
     dHot.messages.length === 2 && dHot.messages[1].source.sections[0].text === '新提示',
     JSON.stringify(dHot.messages[1] && dHot.messages[1].source));
 
+  // 引用（回复）正文：无 pre-step 能力时回退内联引用块（有钩子路径见 test-plugin 端到端）
+  const quoteFallback = makeHarness({ withOn: false, vision: undefined });
+  const quoteFrame = { ...frame, replyText: '被引用的原文', reply_sender_name: '小红', reply_sender_uid: '444' };
+  await quoteFallback.runtime.runTurn({ sessionId: 's5', generation: 1, turns: 0, dshAllowed: true, agent: quoteFallback.agent }, quoteFrame, '你看这个', 1, true, false, speaker);
+  const qfb = quoteFallback.captured();
+  check('无 ctx.on 回退：引用块仍内联在用户消息正文（旧行为）',
+    qfb !== null && qfb.content[0].text.includes('你看这个') && qfb.content[0].text.includes('引用的「小红（QQ 444）」的消息')
+      && qfb.content[0].text.includes('被引用的原文'), JSON.stringify(qfb && qfb.content[0].text.slice(0, 200)));
+
   rmSync(tmpRoot, { recursive: true, force: true });
 }
 
