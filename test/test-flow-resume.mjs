@@ -57,6 +57,8 @@ console.log('3. 续跑链端到端（真实 auth-flow + 真实工厂产物）');
     getState: () => state,
     getConfig: () => ({ admin: { prefix: '/' }, auth: { owners: ['1'], superAdmins: [], grantTtlMinutes: 60 }, flow: { enabled: true } }),
     describeError: (error) => String(error && error.message ? error.message : error),
+    // P1-5 logger 注入：代理对未知键返回 ()=>undefined，会把默认 console.error 也吞掉；显式给出记日志出口。
+    logError: (line) => console.error(line),
     getRunTurn,
     getDeliverFlowArtifacts: () => () => Promise.resolve(),
   }, { get: (target, key) => (key in target ? target[key] : () => undefined) });

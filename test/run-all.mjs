@@ -16,11 +16,19 @@ const suites = [
   'test-adapter.mjs', 'test-adapter-reverse.mjs', 'test-adapter-reconnect.mjs', 'test-action-priority.mjs', 'test-tool-output.mjs', 'test-plugin.mjs', 'test-client.mjs',
   'test-admin.mjs', 'test-http.mjs', 'test-config.mjs', 'test-websearch.mjs', 'test-imagegen.mjs', 'test-sticker.mjs', 'test-sticker-gate.mjs', 'test-session-id.mjs', 'test-session-archive.mjs', 'test-compat.mjs', 'test-history.mjs', 'test-proactive.mjs', 'test-proactive-round.mjs', 'test-proactive-wiring.mjs', 'test-owner-settings.mjs',
   'test-totp.mjs', 'test-totp-cli.mjs', 'test-qr.mjs', 'test-flow-auth.mjs', 'test-flow-store.mjs', 'test-flow-commands.mjs', 'test-flow-gate.mjs', 'test-flow-wiring.mjs', 'test-qq-approval.mjs', 'test-qq-send-file.mjs', 'test-interim.mjs',
-  'test-security.mjs', 'test-guard-proxy.mjs', 'test-gate-guard.mjs', 'test-chunk.mjs', 'test-bubbles.mjs', 'test-msgid-cache.mjs', 'test-message-codec.mjs', 'test-outbound-placeholders.mjs', 'test-outbound-translator.mjs', 'test-target.mjs', 'test-qq-bind.mjs', 'test-stream-bridge.mjs', 'test-model-router.mjs',
+  'test-security.mjs', 'test-guard-proxy.mjs', 'test-gate-guard.mjs', 'test-chunk.mjs', 'test-bubbles.mjs', 'test-msgid-cache.mjs', 'test-message-codec.mjs', 'test-outbound-placeholders.mjs', 'test-outbound-translator.mjs', 'test-outbox.mjs', 'test-outbound-wiring.mjs', 'test-target.mjs', 'test-qq-bind.mjs', 'test-stream-bridge.mjs', 'test-model-router.mjs',
   'test-adapter-onebot12.mjs', 'test-adapter-acid-uds.mjs', 'test-adapter-milky.mjs', 'test-adapter-satori.mjs', 'test-adapter-qq-official.mjs',
   'test-valve-assembly.mjs', 'test-group-actions.mjs', 'test-qr-consistency.mjs', 'test-flow-resume.mjs', 'test-update-check.mjs', 'test-safety-fixes.mjs',
   // P0-5：覆盖薄弱模块的行为套件（artifact-collect / flow-delivery / inbound-limits / model-pick / routes-glue / mountHttpRoutes / imagemeta / moli）
   'test-artifact-collect.mjs', 'test-flow-delivery.mjs', 'test-inbound-limits.mjs', 'test-model-pick.mjs', 'test-routes-glue.mjs', 'test-gateway-routes.mjs', 'test-imagemeta.mjs', 'test-moli.mjs',
+  // P1-3：会话服务与回合队列（SessionService / TurnQueue）
+  'test-session-service.mjs', 'test-turn-queue.mjs',
+  // P1-4：准入管线 / 命令注册表 / AuthorityService / VisionService / 开放行内占位符
+  'test-admission-pipeline.mjs', 'test-authority.mjs', 'test-vision-service.mjs', 'test-inline-placeholders.mjs',
+  // P1-2：会话通知服务与 TurnRunner 通知回合
+  'test-notice-service.mjs',
+  // P1-5：拆分后的内部服务/装配模块单测（logger/route-kit/context/host-services/...）
+  'test-services-split.mjs',
 ];
 
 // 单套间超时：卡死的套间以前会让整个 CI 一起挂到 workflow 上限，看不出是谁卡住。
@@ -46,6 +54,7 @@ const SUITE_TIMEOUT_MS = 180000;
  */
 const SUITE_BASELINE = Object.freeze({
   'test-action-priority.mjs': 10,
+  'test-admission-pipeline.mjs': 35,   // P1-4 新增
   'test-artifact-collect.mjs': 15,   // P0-5 新增
   'test-adapter-acid-uds.mjs': 30,
   'test-adapter-milky.mjs': 83,
@@ -55,6 +64,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-adapter-reverse.mjs': 19,
   'test-adapter-satori.mjs': 70,
   'test-adapter.mjs': 24,
+  'test-authority.mjs': 26,            // P1-4 新增
   // 本机实测 40；裸克隆会把 5 条标 [SKIP]，那部分由『自报总数 + 跳过数』的判据抵掉。
   'test-admin.mjs': 40,
   'test-bubbles.mjs': 16,
@@ -78,19 +88,23 @@ const SUITE_BASELINE = Object.freeze({
   'test-imagegen.mjs': 38,
   'test-imagemeta.mjs': 16,          // P0-5 新增
   'test-inbound-limits.mjs': 21,     // P0-5 新增
+  'test-inline-placeholders.mjs': 47, // P1-4 新增（裸克隆 42：5 条工具断言需 dsh-tools）
   'test-interim.mjs': 14,
   'test-message-codec.mjs': 36,
   'test-model-pick.mjs': 20,         // P0-5 新增
   'test-model-router.mjs': 23,
+  'test-notice-service.mjs': 60,     // P1-2 新增
   'test-moli.mjs': 24,               // P0-5 新增
   'test-msgid-cache.mjs': 13,
   'test-outbound-placeholders.mjs': 133,
   'test-outbound-translator.mjs': 192,
+  'test-outbox.mjs': 67,
+  'test-outbound-wiring.mjs': 27,
   'test-owner-settings.mjs': 60,
   // 本机实测 172；裸克隆 26 条 SKIP 由上面的跳过数抵掉。
   'test-plugin.mjs': 190,
-  'test-proactive-round.mjs': 61,
-  'test-proactive-wiring.mjs': 34,
+  'test-proactive-round.mjs': 62,
+  'test-proactive-wiring.mjs': 39,
   'test-proactive.mjs': 76,
   'test-qq-approval.mjs': 57,
   'test-qq-send-file.mjs': 42,
@@ -98,19 +112,23 @@ const SUITE_BASELINE = Object.freeze({
   'test-qr-consistency.mjs': 10,
   'test-qr.mjs': 18,
   'test-routes-glue.mjs': 15,        // P0-5 新增
-  'test-safety-fixes.mjs': 28,
+  'test-safety-fixes.mjs': 29,
   'test-security.mjs': 67,
   'test-session-archive.mjs': 57,
+  'test-session-service.mjs': 62,
   'test-session-id.mjs': 5,
+  'test-services-split.mjs': 53,      // P1-5 新增
   'test-sticker-gate.mjs': 25,
   'test-sticker.mjs': 101,
-  'test-stream-bridge.mjs': 18,
+  'test-stream-bridge.mjs': 20,
   'test-target.mjs': 42,
   'test-tool-output.mjs': 8,
   'test-totp-cli.mjs': 14,
   'test-totp.mjs': 43,
+  'test-turn-queue.mjs': 36,
   'test-update-check.mjs': 19,
   'test-valve-assembly.mjs': 27,
+  'test-vision-service.mjs': 16,     // P1-4 新增
   'test-websearch.mjs': 88,
 });
 
@@ -128,6 +146,8 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   'test-message-codec.mjs': 36,
   'test-outbound-placeholders.mjs': 133,
   'test-outbound-translator.mjs': 192,
+  'test-outbox.mjs': 67,
+  'test-outbound-wiring.mjs': 17,
   'test-target.mjs': 42,
   // 裸克隆里 test-plugin 少 26 条（缺 @deepseek-ai/dsh-tools 时 6 次 skip() 一共跳过 26 条 check）。
   // 本机 190 是**另一张表**，本机跑永远查不出这张表过期 —— CI 上才第一次暴露（164 vs 146）。
@@ -135,6 +155,12 @@ const SUITE_BASELINE_SKIPPED = Object.freeze({
   // P0-5：test-imagegen 第 8 节的 qq_imgsearch 工具级行为断言需要 @deepseek-ai/dsh-tools，
   // 裸克隆里 7 条标 [SKIP]，本机 38 条全跑。
   'test-imagegen.mjs': 31,
+  // P1-4 新套件：authority/admission/vision 是纯函数，两套环境相同；inline-placeholders
+  // 的 5 条工具断言需要 @deepseek-ai/dsh-tools，裸克隆里标 [SKIP]（本机 47 / 裸克隆 42）。
+  'test-authority.mjs': 26,
+  'test-admission-pipeline.mjs': 35,
+  'test-vision-service.mjs': 16,
+  'test-inline-placeholders.mjs': 42,
 });
 
 /** 套件自报的「N 通过 / M 失败」：捕获输出解析，用来交叉校验退出码。 */

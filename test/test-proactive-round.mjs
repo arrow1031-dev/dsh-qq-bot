@@ -273,7 +273,7 @@ async function runScenario(options) {
       [30002, '小满', '我去，不过得三点后', 240],
       [30003, '路人', '我也想去，场地订了吗', 180],
       [30001, '阿七', '还没订，人够就订', 120],
-      [30002, '小满', '那我来订，你们几点到', 60],
+      [30002, '小满', options.longTopic === true ? '超长话题'.repeat(40) : '那我来订，你们几点到', 60],
     ];
     for (const [index, [uid, nick, text, ago]] of chat.entries()) {
       mock.history.push({
@@ -329,12 +329,9 @@ for (const scenario of [
       // 发言阶段现在由 agent 回合承担：断言点从「调了几次 llm」改成「模型切没切、切回没有」。
       check('两段式把发言模型切给了 agent', stats.modelSelects.some((x) => x.provider === 'speak-p' && x.model === 'speak-m'), JSON.stringify(stats.modelSelects));
       check('回合结束后切回了原模型', stats.modelSelects.length >= 2 && stats.modelSelects[stats.modelSelects.length - 1].model === 'conv-m', JSON.stringify(stats.modelSelects));
-      // 摘要方向：旧→新。排序被删掉时这条会挂（此前只有纯函数测试，端到端漏了）。
-      const judgePrompt = stats.prompts.find((item) => item.model === 'judge-m');
-      const promptText = judgePrompt === undefined ? '' : judgePrompt.text;
-      const oldAt = promptText.indexOf('下午有人打球吗');
-      const newAt = promptText.indexOf('那我来订');
-      check('判断提示词里的摘要按旧→新排列', oldAt >= 0 && newAt > oldAt, 'old@' + oldAt + ' new@' + newAt);
+      // 判定不再直调 LLM：通知正文带最新消息的话题提示（由 surface 取历史后交给 notice）。
+      check('主动发言不再直调 ctx.llm.stream 判定', stats.prompts.length === 0, JSON.stringify(stats.prompts.map((x) => x.model)));
+      check('notice 正文带最新消息的话题提示', trigger !== undefined && trigger.text.includes('「那我来订，你们几点到」'), JSON.stringify(trigger && trigger.text));
       check('英文拒绝语没有被发出去', !/^Sorry,/i.test(text), JSON.stringify(text.slice(0, 40)));
       check('正文来自回合产出', text.length > 0, JSON.stringify(text));
     },
@@ -343,7 +340,7 @@ for (const scenario of [
     label: '两段式 + 推理型发言模型：旧的两段式兜底已退役，只验回合正常产出',
     judgeMessage: JUDGE_TEXT,
     // 超长话题（160 字，judge 层会先截到 80 字）：验证 summary 在长话题下仍走 notice 形态且不超 120 字上限。
-    judgeTopic: '超长话题'.repeat(40),
+    longTopic: true,
     speakReasoningOnly: true,
     proactive: { speakProvider: 'speak-p', speakModel: 'speak-m' },
     async verify({ mock, stats, logs, waitFor }) {
@@ -351,7 +348,7 @@ for (const scenario of [
       const text = textOf({ message: sentGroup.message });
       const trigger = stats.triggers[0];
       const summary = trigger !== undefined && trigger.source !== undefined && trigger.source !== null ? trigger.source.summary : undefined;
-      // judge 层已把 topic 截到 80 字，所以这条验「summary 仍受 120 字上限约束且带话题前缀」；
+      // surface 只把最新消息压成 ≤40 字的话题提示，所以 summary 一定在 120 字上限内且带话题前缀；
       // 真正的截断边界（超 120 才省略）由 test-proactive-wiring 直接测 boundNoticeSummary。
       check('超长话题：notice summary 仍不超过 120 字且带话题前缀',
         typeof summary === 'string' && summary.length <= 120 && summary.startsWith('主动发言：接一句关于「超长话题'),

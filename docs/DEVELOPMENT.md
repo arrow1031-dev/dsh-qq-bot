@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（65 个套件 / 2840 项）
+## 2. 测试（75 个套件 / 3278 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -93,6 +93,12 @@ npm test                   # 同上
 | `test-qq-send-file.mjs` | 42 | 文件发送判定层：默认目标（群里也私发）、路径白名单与软链、内容闸策略（魔数/大小）、卡片清洗、脱敏副本回归 |
 | `test-flow-resume.mjs` | 39 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示的注册契约（人格 / 风格 / 图片三段各自的段名与 order、只注册一次、留空不注入、无服务静默跳过、失败不外抛） |
 | `test-session-archive.mjs` | 57 | 会话归档召回 / 删除后重建：两种删除器的终态、派生 id 确定性、连续消息只重建一次 |
+| `test-session-service.mjs` | 61 | 会话服务（SessionService）：routeOf（safeSessionId / 分流 / 共享）、entry 唯一 owner 与同 tick 原子 get/set、回合作用域身份（withTurnScope / guest fail-closed）、flow 记账、A/B 群交替串行、queueMax、LRU 忙会话保护（主动回合 / 授权续跑）、interrupt/cancelAll、proactive 冷启动路由净化 |
+| `test-turn-queue.mjs` | 36 | 回合队列（TurnQueue）：同会话串行、pendingTurns 记账（失败也成对）、queueMax 判据、generation 作废、到达顺序锁串行/异键独立/超时兜底与 release 幂等 |
+| `test-admission-pipeline.mjs` | 35 | 入站准入管线（stage 单测）：去重 / 策略/白名单/偷表情包 / 指令注册表（admin→/model→/auth→/flow）与各 stage 短路；mention（前缀、回复 bot、@ 判定与剥离）、引用上下文、compose（空正文占位、引用单行化防注入、长度截断） |
+| `test-authority.mjs` | 26 | AuthorityService：owners/superAdmins 归一化、speakerOf 唯一回退口径、checkOwnerPrivate code、checkOwnerCaller/ownerPrivateGate 既有文案逐字保持，owner-settings/group-admin 委托后行为一致 |
+| `test-vision-service.mjs` | 16 | VisionService：resolveVisionRoute（显式 → 会话当前模型 model.current → options）、describeHistoryImages 与识图同源（能力检查/附件/下载失败可读提示） |
+| `test-inline-placeholders.mjs` | 47 | 开放行内占位符端到端：reply-media 登记消费、文本+媒体单帧保序（onebot11/satori）、qq-official 默认标签降级与 inlineSequence 有序多帧、[切] 与媒体混发/转义/独立降级、流式遇媒体占位符自动关闭、模型提示段（动态读配置且稳定）、qq_sticker send=false 返回占位符 |
 | `test-tool-output.mjs` | 8 | 工具返回值清理：递归删除 undefined，避免宿主 lossless JSON 判 invalid |
 | `test-interim.mjs` | 14 | 中间发言：最后一条留给结论、锚点丢了不重播 |
 | `test-security.mjs` | 55 | 安全回归：帧 id 净化 / 越界复核 / 跨群重算 / 撤回绑群 / 出站公网判定与 F1 / 识图下载源码断言 |
@@ -581,7 +587,7 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 | --- | --- |
 | `lib/index.js` | 包入口**薄壳**：只转发到 `lib/gateway/plugin.js`（导出 `name` / `inject` / `Config` / `apply`） |
 | `lib/assemble.js` | **组装根**：按 `STAGE` 表把三道阀门依次成型；`describeAssembly()` 给启动日志 |
-| `lib/config.js` | `Config` schema、`DEFAULTS`、深合并、volatile 还原、废弃键识别；`-conf.json` / `-set.json` 自动发现与三道护栏 |
+| `lib/config.js` + `lib/config/*.js` | `Config` schema、`DEFAULTS`、深合并、volatile 还原、废弃键识别；`-conf.json` / `-set.json` 自动发现与三道护栏（P1-5 起 config.js 为门面，实现在 config/{constants,discover,templates,schema,merge}.js） |
 | `lib/settings-page-set.json` | 设置页骨架：四个标签页与各自的二级标签（标签、提示语） |
 | 各 `*-set.json` 的 `priority` / `tab` / `subtab` | 前者定同一标签页内的先后（升序，同值按文件路径，不写默认 500）；后两者是这份模板的字段默认落在哪个标签页，单条字段写了就覆盖 |
 | `lib/settings-core-set.json` | 不属于任何工具/阀门的设置页字段（与 `lib/core-conf.json` 对称） |
@@ -592,7 +598,7 @@ realpath 后比边界）、内容（`shared/secret-scan.js` 扫凭证/私钥/卡
 | `lib/valve/security/` | 安全阀：`index.js` 门面 + `totp.js` `flow-auth.js` `flow-store.js` `history-auth.js` `owner-settings.js` `totp-cli.mjs` |
 | `lib/valve/tool/` | 工具阀：`index.js` 门面（名单 / 拦截 / 改闸门要码）+ `gate-guard.js` |
 | **网关层** | |
-| `lib/gateway/plugin.js` | Cordis 插件主体：适配器生命周期、帧分发、回合/回复/视觉、主动发言、配置热更新 |
+| `lib/gateway/plugin.js` | Cordis 插件主体（composition root）：P1-5 起拆出 runtime/context、host-services、workspace-service、gate-edit、adapter-events、valve-wiring、messaging-stack 等装配件，apply 只做装配与生命周期 |
 | `lib/gateway/turn-text.js` | 无状态回合文本工具（人格段 / 配置脱敏 / 昵称清洗 / 失败原因 / id 归一），P3 2.4 第一阶段搬出 |
 | `lib/gateway/model-pick.js` | 模型选择：构建 `modelRouter` + `/model` 指令，依赖由插件注入 |
 | `lib/gateway/proactive-surface.js` | 主动发言表面层：排程、群级状态、tick 编排（P3 2.4 第二阶段搬出） |

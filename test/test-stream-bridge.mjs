@@ -108,6 +108,8 @@ console.log('6. shouldStream：只有官方 v2 + 开关 + 私聊 + msg_id 才流
   check('开关没开 false', shouldStream({ protocol: 'qq-official', streaming: false, isGroup: false, messageId: 'm1' }) === false);
   check('非官方协议 false（OneBot 没有流式）', shouldStream({ protocol: 'onebot11', streaming: true, isGroup: false, messageId: 'm1' }) === false);
   check('没有 msg_id false（没有被动回复凭证）', shouldStream({ protocol: 'qq-official', streaming: true, isGroup: false, messageId: '' }) === false);
+  check('含媒体/占位符/显式 [切] 不走 stream（能力/内容条件）', shouldStream({ protocol: 'qq-official', streaming: true, isGroup: false, messageId: 'm1', hasMedia: true }) === false && shouldStream({ protocol: 'qq-official', streaming: true, isGroup: false, messageId: 'm1', hasPlaceholders: true }) === false && shouldStream({ protocol: 'qq-official', streaming: true, isGroup: false, messageId: 'm1', hasSplit: true }) === false);
+  check('协议能力表决定 stream 支持：acid-uds 明确拒绝', shouldStream({ protocol: 'acid-uds', streaming: true, isGroup: false, messageId: 'm1' }) === false && shouldStream({ protocol: 'milky', streaming: true, isGroup: false, messageId: 'm1' }) === false && shouldStream({ protocol: 'satori', streaming: true, isGroup: false, messageId: 'm1' }) === false);
 }
 
 console.log('7. end() 返回是否真的发出帧（决定要不要回退普通发送）');
