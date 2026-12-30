@@ -55,6 +55,14 @@ check('私聊：用锚点消息拉历史', reqPrivate.action === 'get_friend_msg
 const reqPrivateNoAnchor = buildHistoryRequest({ target: { kind: 'private', id: '22222' }, count: 10, beforeSeq: NaN, anchorId: NaN });
 check('私聊：没有锚点给明确错误', typeof reqPrivateNoAnchor.error === 'string' && reqPrivateNoAnchor.error.includes('锚点'));
 
+// 单次消息条数上限由插件设置控制（maxCount），不再写死 50。
+const g = { kind: 'group', id: '33333' };
+check('maxCount 默认 50：count=99 截断为 50', buildHistoryRequest({ target: g, count: 99, beforeSeq: NaN, anchorId: 1 }).params.count === 50);
+check('maxCount 设置生效：count=99、maxCount=10 -> 10', buildHistoryRequest({ target: g, count: 99, maxCount: 10, beforeSeq: NaN, anchorId: 1 }).params.count === 10);
+check('maxCount 可提高到 schema 上限 200：count=120、maxCount=200 -> 120', buildHistoryRequest({ target: g, count: 120, maxCount: 200, beforeSeq: NaN, anchorId: 1 }).params.count === 120);
+check('未传 count：默认 20，但不超过 maxCount', buildHistoryRequest({ target: g, maxCount: 50, beforeSeq: NaN, anchorId: 1 }).params.count === 20 && buildHistoryRequest({ target: g, maxCount: 5, beforeSeq: NaN, anchorId: 1 }).params.count === 5);
+check('非法 maxCount 回退默认 50', buildHistoryRequest({ target: g, count: 80, maxCount: 'abc', beforeSeq: NaN, anchorId: 1 }).params.count === 50);
+
 const norm = normalizeHistory([{ message_id: 1, text: 'a' }, { message_id: 2, text: 'b' }, { message_id: 1, text: 'dup' }], true);
 check('normalizeHistory：升序转新→旧并去重', norm.length === 2 && norm[0].message_id === 2 && norm[1].message_id === 1);
 

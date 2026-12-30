@@ -36,16 +36,16 @@
 
 ### 验证情况
 
- - **自动化测试 84 个套件 / 3638 项全部通过**（`npm test` = `node test/run-all.mjs`；CI 在 Node 22 / 24 双版本上跑）：
-  下面按关注点分组列出（与 [DEVELOPMENT.md](DEVELOPMENT.md) 的逐套件表 / `test/run-all.mjs` 的 `SUITE_BASELINE` 一致，**分组合计正好等于 3638**；那 84 行套件表相加同样等于总数）：
+ - **自动化测试 84 个套件 / 3656 项全部通过**（`npm test` = `node test/run-all.mjs`；CI 在 Node 22 / 24 双版本上跑）：
+  下面按关注点分组列出（与 [DEVELOPMENT.md](DEVELOPMENT.md) 的逐套件表 / `test/run-all.mjs` 的 `SUITE_BASELINE` 一致，**分组合计正好等于 3656**；那 84 行套件表相加同样等于总数）：
   - 协议适配器 395 项：OneBot 11 正向 24 ／ 反向 19（含半开回收）／ 适配器重连 11 ／ OneBot 12 30 ／ Satori 70 ／ Milky 83 ／ QQ 官方 128 ／ acid-uds 30
   - Host 插件端到端与客户端设置页 388 项：Host 插件端到端 191 项（假 ctx + 真适配器 + Config 契约 + 配置热更新 + 废弃配置清理 + 默认准入 fail-closed + 入站限流 + 点名判定与白名单次序 + 设置页路由与 DSH 0.4 Peer 鉴权闸门；能解析到 `@deepseek-ai/dsh-tools` 时跑满 191 条，裸克隆 165 条 + 26 条 SKIP）／ 客户端设置页 197 项
   - 消息基础 78 项：分条 15 ／ 气泡 16 ／ 中间发言 14 ／ 入站去重 13 ／ 流式桥接 20
   - 消息编解码与统一出站 551 项：入站编解码 43 ／ 行内占位符 133 ／ 信封·能力表·翻译器 192 ／ 目标与会话路由 42 ／ outbox + OutboundService 67 ／ 出站收口接线 27 ／ 行内占位符端到端 47
-  - 权限·群管理·安全 411 项：admin 40 ／ 群管理 35 ／ 闸门码判定 32 ／ AuthorityService 26 ／ 拥有者设置通道 60 ／ 安全小修回归 29 ／ 安全回归 67（SSRF 公网判定与 F1 ／ IPv6 映射写法 ／ 6to4 与 Teredo 内嵌 IPv4 ／ 识图下载源码断言 ／ 跨群与撤回绑群 ／ 凭据不进日志 ／ 路由闸门 fail-closed ／ 文档测试总数与基线一致）／ 历史消息鉴权 20 ／ 内网校验代理 53（含「本地监听器 accept 计数 = 0」判别力断言、上游代理链路、403/502 语义分离、解析失败必须拒绝）／ HTTP·代理隧道 31 ／ 运行时兼容自检 18
+  - 权限·群管理·安全 416 项：admin 40 ／ 群管理 35 ／ 闸门码判定 32 ／ AuthorityService 26 ／ 拥有者设置通道 60 ／ 安全小修回归 29 ／ 安全回归 67（SSRF 公网判定与 F1 ／ IPv6 映射写法 ／ 6to4 与 Teredo 内嵌 IPv4 ／ 识图下载源码断言 ／ 跨群与撤回绑群 ／ 凭据不进日志 ／ 路由闸门 fail-closed ／ 文档测试总数与基线一致）／ 历史消息鉴权 25 ／ 内网校验代理 53（含「本地监听器 accept 计数 = 0」判别力断言、上游代理链路、403/502 语义分离、解析失败必须拒绝）／ HTTP·代理隧道 31 ／ 运行时兼容自检 18
   - 配置与搜索 144 项：配置合并 56 ／ 多引擎搜索解析与后端编排 88
   - 媒体与工具 292 项：表情包图库 101 ／ 表情包闸门 25 ／ 生图引擎 38 ／ 图像元信息 16 ／ Moli 引擎封装 24 ／ 二维码编码器 18 ／ 客户端 QR 一致性 10 ／ 工具返回值清理 8 ／ 适配器写调度 10 ／ 文件发送判定 42
-  - 会话·准入·通知·主动发言 681 项：会话 id 作用域回退 5 ／ 会话归档 57 ／ SessionService 62 ／ TurnQueue 36 ／ 入站准入管线 35 ／ VisionService 16 ／ 图片提示按需注入 42 ／ 引用上下文统一 41 ／ 主动发言纯逻辑 76 ／ 主动发言接线 35 ／ 主动发言回合端到端 62 ／ 会话通知服务与 TurnRunner 60 ／ 模型路由 23 ／ 模型选择指令 20 ／ 入站限制 21 ／ 路由接线 15 ／ HTTP 路由挂载 33 ／ 产物收集 15 ／ 流程产物投递 27
+  - 会话·准入·通知·主动发言 694 项：会话 id 作用域回退 5 ／ 会话归档 57 ／ SessionService 62 ／ TurnQueue 36 ／ 入站准入管线 35 ／ VisionService 18 ／ 图片提示按需注入 42 ／ 引用上下文统一 41 ／ 主动发言纯逻辑 76 ／ 主动发言接线 44 ／ 主动发言回合端到端 62 ／ 会话通知服务与 TurnRunner 62 ／ 模型路由 23 ／ 模型选择指令 20 ／ 入站限制 21 ／ 路由接线 15 ／ HTTP 路由挂载 33 ／ 产物收集 15 ／ 流程产物投递 27
   - 流程授权链路 350 项：TOTP 43 ／ 终端绑定 14 ／ 流程状态机 43 ／ 流程脚本存取 17 ／ 指令解析 49 ／ 授权闸门 16 ／ 闸门接线 23 ／ 授权续跑 68（含真实 turn-runtime 续跑行为断言、人格/风格 provider 热更新与 section order 不撞号）／ QQ 审批卡 57 ／ 扫码绑定状态机 20
   - 内部服务与注册表 348 项：存储服务 40 ／ AdapterClient 42 ／ ToolRegistry 32 ／ HttpRouteRegistry 51 ／ 拆分模块门面 53 ／ ProtocolCapabilities 43 ／ 阀门组装 27 ／ 配置热更新接线 19 ／ 可观测状态 21 ／ 组合根装配 20
 - 测试对端是项目自带的**零依赖 OneBot 11 模拟器**（`test/mock-onebot.mjs`，手写 RFC 6455 帧编解码），
@@ -161,7 +161,7 @@ No source code from third-party projects was copied into this repository.
 | Tools verified | `qqbot` / `qqconfig` / `qqgroup` / `qq_websearch` / `qq_webfetch` / `qq_imgsearch` / `qq_history` / `qq_draw` / `qqauth` — all nine registered |
 
 - **Verification:** the browser settings page was **manually confirmed on a real device**.
-  **84 suites / 3638 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
+  **84 suites / 3656 automated checks pass** (`npm test` = `node test/run-all.mjs`; CI runs on Node 22 and 24),
   covering the six protocol adapters, the Host plugin (fake `ctx` + real adapter + Config contract + config hot reload),
   the settings page, the permission/group-management subsystem, HTTP/proxy, multi-engine search parsing, the image-gen
   engine, the sticker library, the message codec / outbound envelope + inline placeholders + translator + outbox

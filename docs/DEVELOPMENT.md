@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（84 个套件 / 3638 项）
+## 2. 测试（84 个套件 / 3656 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -81,9 +81,9 @@ npm test                   # 同上
 | `test-image-hint-context.mjs` | 42 | 图片提示按需动态注入（P2-3）：`messageNeedsImageHint` 判定（image 块 / `[图片<name>]` / `[图片描述]` / `[被回复消息的图片]` / `[图片文件]`、裸 `[图片]` 不算）、snapshot 消息形态与闭合标签转义、纯文字零注入、带图一次/去重/新图再注入/配置热更新/留空不注入、无 `ctx.on` 回退内联与 `runTurn` 端到端 |
 | `test-flow-resume.mjs` | 68 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示注册契约（人格 / 风格 / 回复格式段的段名与 order 60/70/80、只注册一次、留空不注入、无服务静默跳过、失败不外抛），人格/风格改 provider 函数后的配置热更新、与宿主 order 100 不撞号及相对顺序稳定，以及图片提示改为 agent/pre-step 按需钩子（不再静态段） |
 | `test-proactive.mjs` | 76 | 主动发言纯逻辑（时间窗、判据、去重、两段式、人格优先级、表情包关键词与发送方式） |
-| `test-proactive-wiring.mjs` | 35 | 主动发言接线：依赖键名对账（getSessionApi / runNoticeTurn）、缺依赖启动即告警、NoticeKind/NoticeService 形态（source.form=notice、summary≤120、不冒充用户）、真实 tick 行为（R6：host-persona 死代码已删，其 9 条专属断言随模块移除）；通知带图片提示/最新消息锚点/qq_history 通知回合强制带图 |
+| `test-proactive-wiring.mjs` | 44 | 主动发言接线：依赖键名对账（getSessionApi / runNoticeTurn）、缺依赖启动即告警、NoticeKind/NoticeService 形态（source.form=notice、summary≤120、不冒充用户）、真实 tick 行为（R6：host-persona 死代码已删，其 9 条专属断言随模块移除）；通知带图片提示/最新消息锚点/qq_history 通知回合强制带图；qq_history 按消息范围拉图、image_limit/单次硬上限、配置化 count 上限与通知回合清理接线 |
 | `test-proactive-round.mjs` | 62 | 主动发言回合端到端（P1-2 后）：确定性闸门 → 会话通知投递（notice）→ 常规回合 → OutboundService 出站；空回复/静默丢弃、超时取消残留回合、不再直调 ctx.llm.stream |
-| `test-notice-service.mjs` | 60 | SessionNoticeService + NoticeKind + TurnRunner 通知回合（P1-2）：form=notice / summary≤120 / kind≠user、wake/steer/next-step/silent 语义、dedupe/cancel、guest 身份隔离、超时 fail-closed、空回复/静默标记丢弃 |
+| `test-notice-service.mjs` | 62 | SessionNoticeService + NoticeKind + TurnRunner 通知回合（P1-2）：form=notice / summary≤120 / kind≠user、wake/steer/next-step/silent 语义、dedupe/cancel、guest 身份隔离、超时 fail-closed、空回复/静默标记丢弃；通知回合正常结算清理图片缓存、超时不清理 |
 | `test-admin.mjs` | 40 | 权限 · 群管理 · 访客工具闸 |
 | `test-group-actions.mjs` | 35 | 群管理动作表：权限必填（缺字段/非法档位/缺 build 必须加载期报错）、13 个动作的请求构造、工具与指令两条路径不再各自硬编码；补管理指令真实按 GROUP_ACTIONS 构造请求的行为断言 |
 | `test-gate-guard.mjs` | 32 | 闸门区改动判定：关着不需要码 / 没码·错码·无 secret 拒绝 / 对码接受 / ±1 窗口 / 开关本身变更也要码 / 名单没变时清码 / **保护面（密钥·恢复码·试错上限·授权时长）变更也要码且必须用变更前的密钥验** / 码不能重放 / 连错锁定 |
@@ -108,13 +108,13 @@ npm test                   # 同上
 | `test-guard-proxy.mjs` | 53 | 内网校验代理：CONNECT 与明文请求拒绝回环 / 元数据 / 私网 / IPv6 / 6to4 / Teredo / localhost；用「本地监听器 accept 计数 = 0」证明真的没有连过去（把判定改成一律放行必然变红），另覆盖上游代理链路与 403/502 语义分离、CONNECT 目标归一（尾点 / userinfo / 多冒号）、并发 start 去重、socks5 上游告警、拒绝后不崩、stop 后端口关闭、**解析失败在直连模式下必须拒绝（不再退化成盲连主机名）** |
 | `test-compat.mjs` | 18 | 运行时兼容自检 |
 | `test-security.mjs` | 67 | 安全回归：帧 id 净化 / 越界复核 / 跨群重算 / 撤回绑群 / 出站公网判定与 F1 / 识图下载源码断言 / 凭据不进日志 / 路由闸门 fail-closed / 文档测试总数与基线一致 |
-| `test-history.mjs` | 20 | 聊天记录鉴权与定向 |
+| `test-history.mjs` | 25 | 聊天记录鉴权与定向；单次消息条数上限由 `history.maxCount` 控制（默认 50、可配到 200、非法值回退默认） |
 | `test-session-id.mjs` | 5 | 会话 id 作用域回退（旧工作区会话不删、改用工作区限定 id） |
 | `test-session-archive.mjs` | 57 | 会话归档召回 / 删除后重建：两种删除器的终态、派生 id 确定性、连续消息只重建一次 |
 | `test-session-service.mjs` | 62 | 会话服务（SessionService）：routeOf（safeSessionId / 分流 / 共享）、entry 唯一 owner 与同 tick 原子 get/set、回合作用域身份（withTurnScope / guest fail-closed）、flow 记账、A/B 群交替串行、queueMax、LRU 忙会话保护（主动回合 / 授权续跑）、interrupt/cancelAll、proactive 冷启动路由净化 |
 | `test-turn-queue.mjs` | 36 | 回合队列（TurnQueue）：同会话串行、pendingTurns 记账（失败也成对）、queueMax 判据、generation 作废、到达顺序锁串行/异键独立/超时兜底与 release 幂等 |
 | `test-admission-pipeline.mjs` | 35 | 入站准入管线（stage 单测）：去重 / 策略/白名单/偷表情包 / 指令注册表（admin→/model→/auth→/flow）与各 stage 短路；mention（前缀、回复 bot、@ 判定与剥离）、引用上下文、compose（空正文占位、引用单行化防注入、长度截断） |
-| `test-vision-service.mjs` | 16 | VisionService：resolveVisionRoute（显式 → 会话当前模型 model.current → options）、describeHistoryImages 与识图同源（能力检查/附件/下载失败可读提示） |
+| `test-vision-service.mjs` | 18 | VisionService：resolveVisionRoute（显式 → 会话当前模型 model.current → options）、describeHistoryImages 与识图同源（能力检查/附件/下载失败可读提示）；历史图片写入会话 qq-images 缓存并随结算目录删除 |
 | `test-imagegen.mjs` | 38 | 生图重试 / 轮询 / 响应解析；本地图片白名单必须解符号链接（软链指向白名单外一律拒）；P0-5 补 qq_imgsearch 工具级行为断言（白名单 real 路径上传/直传，裸克隆 7 条 SKIP） |
 | `test-imagemeta.mjs` | 16 | 图像元信息（P0-5）：扩展名 ↔ mediaType、isImageExt/mediaTypeOf 边界、sniffImage 按魔数嗅探六种格式与未知/短缓冲 |
 | `test-sticker.mjs` | 101 | 表情包图库：目录扫描 / sha1 增量索引（touch 不重打标、改内容只重打一张、改名与换系列按 sha1 认领标签）/ 坏索引自愈 / 搜索与挑图 / 发送目标判定 / 状态与重建路由 / 配置契约 / GIF 首帧转码与兼容模式（含假 .gif 按真实内容发） |
@@ -339,8 +339,10 @@ node -e "fetch('http://127.0.0.1:3000/__sent').then(r=>r.json()).then(j=>console
       saucenaoKey: ''   # SauceNAO API key；留空不启用该引擎
       weightedShuffle: false   # 有代理时按体量权重随机重排引擎顺序
     history:
-      scopeMessages: 5   # 识图窗口：触发消息往前多少条
-      imageLimit: 3   # 窗口内最多识别几张图
+      scopeMessages: 5        # 未指定范围时的识图窗口：触发消息往前多少条
+      imageLimit: 3           # 未指定 image_limit / 范围时的默认识图张数
+      maxCount: 50            # qq_history 单次最多拉取消息条数（1–200）
+      maxImagesPerCall: 20    # qq_history 单次最多识别图片张数的硬上限（1–50；模型 image_limit 只能少不能超）
     proactive:
       enabled: false
       groups: []   # 生效群号；留空 = 不启用
@@ -480,11 +482,13 @@ Tavily 的 key 与 SauceNAO 同一套写法：设置页里是只写字段（`web
 
 ### qq_history
 
-`{group_id?, peer_id?, user_id?, count?, before_seq?, with_images?}` → 聊天记录（时间 / 说话人 / 文本 / 图片）。
+`{group_id?, peer_id?, user_id?, count?, before_seq?, with_images?, from_message_id?, to_message_id?, image_limit?}` → 聊天记录（`message_id` / 时间 / 说话人 / 文本 / 图片）。
 
 - 当前群或当前私聊直读；**跨群**要「拥有者 / 高级管理员」，或「本人是该群管理员且该群在可管理范围」；别人的私聊只有拥有者 / 高级管理员能读。
 - 分页：`before_seq` 传上一页最旧的 `message_id`，返回的 `next_before` 是下一页游标。
-- 识图窗口锚定「触发本条回复的那条消息」往前 `history.scopeMessages` 条、最多 `history.imageLimit` 张。
+- 条数：`count` 默认 20，硬上限由 `history.maxCount`（默认 50，可配 1–200）控制，超过按上限截断。
+- 识图：默认锚定「触发本条回复的那条消息」往前 `history.scopeMessages` 条、最多 `history.imageLimit` 张；也可用 `from_message_id` / `to_message_id`（含端点，端点须在本次拉取到的历史里）指定聊天记录区间，拉取该区间内的图片（指定范围且未传 `image_limit` 时默认按 `history.maxImagesPerCall` 硬上限）。`image_limit` 可让模型在单次硬上限 `history.maxImagesPerCall`（默认 20，可配 1–50）内少拉，不能超过；每次调用分别计数，单回合多轮调用不累计封顶。
+- 文件：下载的原图写入 `<QQ_msg>/qq-images/<会话id>/`，普通回合与主动发言通知回合结算时删除（超时/异常回合由定期 sweep 兜底）。
 
 ### qq_draw
 

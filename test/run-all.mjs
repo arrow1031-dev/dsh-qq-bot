@@ -93,7 +93,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-gateway-routes.mjs': 33,     // P0-5 新增
   'test-group-actions.mjs': 35,
   'test-guard-proxy.mjs': 53,
-  'test-history.mjs': 20,
+  'test-history.mjs': 25,
   'test-hot-reload.mjs': 19,          // R5 新增
   'test-http.mjs': 31,
   'test-imagegen.mjs': 38,
@@ -104,7 +104,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-message-codec.mjs': 43,
   'test-model-pick.mjs': 20,         // P0-5 新增
   'test-model-router.mjs': 23,
-  'test-notice-service.mjs': 60,     // P1-2 新增
+  'test-notice-service.mjs': 62,     // P1-2 新增；+2：通知回合结算清理图片缓存
   'test-moli.mjs': 24,               // P0-5 新增
   'test-msgid-cache.mjs': 13,
   'test-outbound-placeholders.mjs': 133,
@@ -117,7 +117,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-plugin.mjs': 191,
   'test-protocol-capabilities.mjs': 43, // P2-1 新增
   'test-proactive-round.mjs': 62,
-  'test-proactive-wiring.mjs': 35,    // R6 后 30；+5：主动发言通知带图片提示/最新消息锚点/qq_history 通知回合强制带图
+  'test-proactive-wiring.mjs': 44,    // R6 后 30；+5 主动发言图提示/锚点；+9 qq_history 范围拉图/image_limit/配置化上限
   'test-proactive.mjs': 76,
   'test-qq-approval.mjs': 57,
   'test-qq-send-file.mjs': 42,
@@ -145,7 +145,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-totp.mjs': 43,
   'test-turn-queue.mjs': 36,
   'test-valve-assembly.mjs': 27,
-  'test-vision-service.mjs': 16,     // P1-4 新增
+  'test-vision-service.mjs': 18,     // P1-4 新增；+2：历史图片缓存写入与结算删除
   'test-websearch.mjs': 88,
 });
 

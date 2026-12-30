@@ -572,8 +572,9 @@ try {
     !capRetrievalJoined2.includes('生图（qq_draw）') && !capRetrievalJoined2.includes('图片视觉'), capRetrievalJoined2.slice(0, 160));
 
   const capVisionJoined = textsOf(clickSubTab('识图与绘图'));
-  check('识图与绘图页含图片识别窗口两项',
-    capVisionJoined.includes('识图往回找几条消息') && capVisionJoined.includes('这个范围内最多识别几张图'),
+  check('识图与绘图页含识图窗口、默认张数与单次上限设置',
+    capVisionJoined.includes('识图往回找几条消息') && capVisionJoined.includes('默认最多识别几张图')
+    && capVisionJoined.includes('单次最多拉取几条消息') && capVisionJoined.includes('单次拉取图片上限（硬上限）'),
     capVisionJoined.slice(0, 240));
   check('图片识别窗口排在生图（qq_draw）之前',
     capVisionJoined.indexOf('识图往回找几条消息') !== -1

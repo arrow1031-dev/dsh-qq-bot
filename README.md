@@ -10,7 +10,7 @@
 
 [![release](https://img.shields.io/npm/v/@sputnikzaychik/dsh-qq-bot?style=flat-square&label=release&color=6f83ff)](https://www.npmjs.com/package/@sputnikzaychik/dsh-qq-bot)
 [![DSH](https://img.shields.io/badge/DSH-%E2%89%A50.4.0--0%20%3C0.5.0--0-8b5cf6?style=flat-square)](#版本支持政策)
-[![tests](https://img.shields.io/badge/tests-3638%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
+[![tests](https://img.shields.io/badge/tests-3656%20passing-brightgreen?style=flat-square)](docs/DEVELOPMENT.md)
 [![node](https://img.shields.io/badge/node-%E2%89%A522.6-339933?style=flat-square)](https://nodejs.org/)
 [![license](https://img.shields.io/badge/license-MIT-536990?style=flat-square)](LICENSE)
 
@@ -149,8 +149,8 @@ dsh --profile web --dump-config
 
 常规用法全在设置面板里（入口见[接上 QQ](#接上-qq)）。几个要点：
 
-- **工作区自动管理**：插件在 DSH 默认工作区同级建 `QQ_msg` 并注册为 Web UI 侧栏的「QQ 消息」分组；带图消息的原图缓存在
-  `QQ_msg/qq-images/<会话id>/`，会话结算后删除。
+- **工作区自动管理**：插件在 DSH 默认工作区同级建 `QQ_msg` 并注册为 Web UI 侧栏的「QQ 消息」分组；带图消息与 `qq_history` 拉取的原图临时缓存在
+  `QQ_msg/qq-images/<会话id>/`，回合结算（含主动发言通知回合）后删除。
 - **旧配置自动清理**：启动时与每次保存后比对 schema，把本版本已不存在的键摘掉再写回（只动自己那一段）。
 - **设置命名空间 = 条目 id**（默认 `dsh-qq-bot`）；条目被改名时客户端会回退匹配「以 qq-bot 结尾」的那个。
 
@@ -177,7 +177,7 @@ dsh --profile web --dump-config
 | `qq_websearch` | 联网搜索（后端按优先级依次尝试，失败自动降级；走配置的代理） |
 | `qq_webfetch` | 抓网页原文，内网地址一律拒绝；可切 Moli 无头浏览器渲染 SPA |
 | `qq_imgsearch` | 图片反搜（公网 URL 或本地上传），支持 `kind=comic` 漫画模式 |
-| `qq_history` | 读聊天记录（当前群/私聊直读，跨群按权限），窗口内图片自动识别 |
+| `qq_history` | 读聊天记录（当前群/私聊直读，跨群按权限），窗口内或指定消息范围内的图片自动识别；单次条数/图片上限由插件设置控制 |
 | `qq_draw` | 按描述生图并直接发到当前会话 |
 | `qq_sticker` | 表情包图库：按标签/系列找图并发表情（受概率 / 每小时上限 / 同图去重闸门约束） |
 | `qqconfig` | **仅拥有者私聊**：在 QQ 里改白名单 / 发言参数等设置（两步确认） |
@@ -218,7 +218,7 @@ npx tsc --noEmit        # 类型检查（JSDoc + checkJs，不引入构建产物
 
 | 文档 | 内容 |
 | --- | --- |
-| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（84 套件 / 3638 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
+| [DEVELOPMENT.md](docs/DEVELOPMENT.md) | 本地开发与测试（84 套件 / 3656 项）、完整配置参考、工具细节、文件清单、设计取舍、发布流程 |
 | [ARCHITECTURE.md](docs/ARCHITECTURE.md) | 分层图、模块职责、关键数据流、身份契约、已知边界 |
 | [USAGE.md](docs/USAGE.md) | 连接模式细节、权限与指令表、表情包图库、排错手册 |
 | [CHANGELOG.md](CHANGELOG.md) | 0.1.0 → 0.15.0 的完整演进 |

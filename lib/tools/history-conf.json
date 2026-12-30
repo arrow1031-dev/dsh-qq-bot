@@ -2,6 +2,8 @@
   "group": "history",
   "defaults": {
     "scopeMessages": 5,
-    "imageLimit": 3
+    "imageLimit": 3,
+    "maxCount": 50,
+    "maxImagesPerCall": 20
   }
 }

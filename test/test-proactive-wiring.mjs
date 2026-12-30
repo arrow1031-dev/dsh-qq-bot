@@ -284,5 +284,83 @@ console.log('\n8. 行为：通知回合的 qq_history 用最新消息做锚点�
     JSON.stringify(first));
 }
 
+console.log('\n9. 行为：qq_history 按聊天记录范围拉图 + image_limit/单次硬上限 + 配置化 count 上限');
+{
+  const nowSec = Math.floor(Date.now() / 1000);
+  const entry = {
+    currentFrame: { group_id: '123', message_type: 'group', message_id: 5, time: nowSec + 5 },
+    turnSpeaker: { userId: '1', groupId: '123', tier: 'guest', owner: false, sources: [] },
+  };
+  const imageMsg = (id) => ({ message_id: id, time: nowSec + id, user_id: '1', sender: { nickname: '甲' }, message: [{ type: 'image', data: { url: 'https://example.test/m' + id + '.png' } }] });
+  const rawMsgs = [imageMsg(5), imageMsg(4), imageMsg(3), imageMsg(2), { message_id: 1, time: nowSec + 1, user_id: '1', sender: { nickname: '甲' }, message: [{ type: 'text', data: { text: '纯文字' } }] }];
+  const makeHistTool = (histCfg) => {
+    let seen = [];
+    let lastParams = null;
+    const tool = createQqHistoryTool({
+      defineTool: (def) => def,
+      cfg: () => ({ history: histCfg, vision: { enabled: true }, auth: { owners: ['1'] } }),
+      ctx: { attachments: {} },
+      entryForAgent: () => entry,
+      resolveAuthority: async () => ({ owner: false, tier: 'guest', perms: new Set() }),
+      groupInScope: () => true,
+      describeHistoryImages: async (_entry, urls) => { seen = urls.slice(); return urls.map((u) => ({ description: '描述:' + u, ok: true, path: '/tmp/' + u.split('/').pop() })); },
+      downloadImage: async () => null,
+      askVision: async () => '',
+      describeError: (error) => String(error && error.message ? error.message : error),
+      log: () => {},
+      callAdapterAction: async (action, params) => {
+        if (action === 'get_group_msg_history') { lastParams = params; return { ok: true, data: { messages: rawMsgs } }; }
+        return { ok: true, data: {} };
+      },
+    });
+    return { tool, calls: { get seen() { return seen; }, get params() { return lastParams; } } };
+  };
+  const baseCfg = { scopeMessages: 2, imageLimit: 1, maxCount: 50, maxImagesPerCall: 3 };
+  const std = makeHistTool(baseCfg);
+  const r0 = await std.tool.execute({ count: 10 }, { agent: {} });
+  check('消息输出带 message_id；默认仍按锚点窗口 + imageLimit 限制识图',
+    r0.ok === true && r0.messages[0].message_id === 5 && r0.scope.effectiveImageLimit === 1 && std.calls.seen.length === 1 && std.calls.seen[0].includes('m5.png'),
+    JSON.stringify({ ok: r0.ok, first: r0.messages && r0.messages[0], scope: r0.scope, seen: std.calls.seen }));
+  const r1 = await std.tool.execute({ count: 10, from_message_id: 2, to_message_id: 3 }, { agent: {} });
+  check('指定 from/to_message_id 范围：拉取该区间内（即使不在锚点窗口）的图片',
+    r1.ok === true && r1.scope.range && r1.scope.range.from_message_id === 2 && r1.scope.range.to_message_id === 3 && r1.scope.range.matched === 2
+      && std.calls.seen.length === 2 && std.calls.seen[0].includes('m3.png') && std.calls.seen[1].includes('m2.png'),
+    JSON.stringify({ scope: r1.scope, seen: std.calls.seen }));
+  const byId = new Map((r1.messages || []).map((m) => [m.message_id, m]));
+  check('范围外消息不返回图片 URL，范围内消息带图片 URL 与识别描述',
+    byId.get(5) && byId.get(5).images.length === 0 && byId.get(4).images.length === 0 && byId.get(1).images.length === 0
+      && byId.get(3) && byId.get(3).images.length === 1 && typeof byId.get(3).images[0].description === 'string'
+      && byId.get(2) && byId.get(2).images.length === 1 && typeof byId.get(2).images[0].description === 'string',
+    JSON.stringify(Array.from(byId.values()).map((m) => ({ id: m.message_id, images: m.images }))));
+  const r2 = await std.tool.execute({ count: 10, from_message_id: 2, to_message_id: 4, image_limit: 1 }, { agent: {} });
+  check('image_limit 可在硬上限内少拉：范围内 3 张只识别最新 1 张',
+    r2.ok === true && r2.scope.effectiveImageLimit === 1 && std.calls.seen.length === 1 && std.calls.seen[0].includes('m4.png'),
+    JSON.stringify({ scope: r2.scope, seen: std.calls.seen }));
+  const capped = makeHistTool({ scopeMessages: 2, imageLimit: 5, maxCount: 50, maxImagesPerCall: 2 });
+  const r3 = await capped.tool.execute({ count: 10, from_message_id: 2, to_message_id: 4, image_limit: 5 }, { agent: {} });
+  check('image_limit 超过插件单次硬上限时按 maxImagesPerCall 截断',
+    r3.ok === true && r3.scope.maxImagesPerCall === 2 && r3.scope.effectiveImageLimit === 2 && capped.calls.seen.length === 2,
+    JSON.stringify({ scope: r3.scope, seen: capped.calls.seen }));
+  const r4 = await capped.tool.execute({ count: 10, from_message_id: 2, to_message_id: 4 }, { agent: {} });
+  check('指定范围未传 image_limit 时默认按单次硬上限拉取',
+    r4.ok === true && r4.scope.effectiveImageLimit === 2 && capped.calls.seen.length === 2,
+    JSON.stringify({ scope: r4.scope, seen: capped.calls.seen }));
+  const small = makeHistTool({ scopeMessages: 2, imageLimit: 1, maxCount: 2, maxImagesPerCall: 3 });
+  await small.tool.execute({ count: 10 }, { agent: {} });
+  check('count 上限由插件设置 history.maxCount 控制（模型传 count=10 被截到 2）',
+    small.calls.params !== null && small.calls.params.count === 2,
+    JSON.stringify(small.calls.params));
+  const bad = makeHistTool(baseCfg);
+  const miss = await bad.tool.execute({ count: 10, from_message_id: 2 }, { agent: {} });
+  const outOfRange = await bad.tool.execute({ count: 10, from_message_id: 80, to_message_id: 90 }, { agent: {} });
+  check('范围参数须成对，且端点不在拉取到的历史里时给出明确错误',
+    miss.ok === false && outOfRange.ok === false && typeof outOfRange.error === 'string' && outOfRange.error.includes('不在本次拉取的历史里'),
+    JSON.stringify({ miss, outOfRange }));
+  check('通知回合接线传递 cleanupImageCache（plugin → notice-wiring → TurnRunner）',
+    pluginSrc.includes('cleanupImageCache: turnRuntime.cleanupImageCache')
+      && readFileSync(new URL('../lib/gateway/notice-wiring.js', import.meta.url), 'utf8').includes('cleanupImageCache,')
+      && readFileSync(new URL('../lib/gateway/turn-runner.js', import.meta.url), 'utf8').includes("typeof d.cleanupImageCache === 'function'"));
+}
+
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');
 process.exit(fail === 0 ? 0 : 1);
