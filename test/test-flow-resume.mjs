@@ -152,36 +152,53 @@ console.log('6. 输出风格系统提示：挂成 agent 级 section，只作用�
   check('注册失败不把异常抛给回合', threw === false);
 }
 
-console.log('6b. 图片提示：同样的 agent 级 section，可与风格段共存');
+console.log('6b. 图片提示：改为按需动态注入（agent/pre-step），不再挂静态 qq:image-hint 段');
 {
-  const makeAgent = () => ({ ctx: { sections: [] } });
+  const makeAgent = () => ({ ctx: { sections: [], handlers: [] } });
   const wire = (agent) => {
     agent.ctx.systemPrompt = { section(spec) { agent.ctx.sections.push(spec); } };
+    agent.ctx.on = (event, handler, options) => { agent.ctx.handlers.push({ event, handler, options }); return () => {}; };
     agent.ctx.get = (name) => (name === 'systemPrompt' ? agent.ctx.systemPrompt : undefined);
     return agent;
   };
+  const cfg = { verbose: false, reply: { stylePrompt: '风格', imageHint: '图片提示' } };
   const runtime = createTurnRuntime({
-    TAG: '[test]',
-    getConfig: () => ({ verbose: false, reply: { stylePrompt: '风格', imageHint: '图片提示' } }),
-    ctx: { get: () => undefined }, getState: () => ({}), describeError: String,
+    TAG: '[test]', getConfig: () => cfg, ctx: { get: () => undefined }, getState: () => ({}), describeError: String,
   });
   const agent = wire(makeAgent());
-  check('图片提示挂上（返回 true）', runtime.ensureImageHintSection(agent) === true);
-  check('段名固定 qq:image-hint', agent.ctx.sections[0].name === 'qq:image-hint', String(agent.ctx.sections[0].name));
-  check('图片提示排在风格之后（order 200）', agent.ctx.sections[0].order === 200, String(agent.ctx.sections[0].order));
-  check('两段可共存、互不影响', runtime.ensureStyleSection(agent) === true && agent.ctx.sections.length === 2,
-    JSON.stringify(agent.ctx.sections.map((s) => s.name)));
-  check('同一段重复调用不重复挂', runtime.ensureImageHintSection(agent) === true && agent.ctx.sections.length === 2);
-
+  check('图片提示钩子挂上（返回 true）', runtime.ensureImageHintHook(agent) === true);
+  check('挂的是 agent/pre-step 监听（prepend），不产生 qq:image-hint 静态段',
+    agent.ctx.sections.length === 0 && agent.ctx.handlers.length === 1
+      && agent.ctx.handlers[0].event === 'agent/pre-step' && agent.ctx.handlers[0].options && agent.ctx.handlers[0].options.prepend === true,
+    JSON.stringify({ sections: agent.ctx.sections.map((s) => s.name), handlers: agent.ctx.handlers.map((h) => h.event) }));
+  check('钩子可重复调用不重复挂', runtime.ensureImageHintHook(agent) === true && agent.ctx.handlers.length === 1);
+  check('风格段与图片提示钩子可共存、互不影响', runtime.ensureStyleSection(agent) === true && agent.ctx.sections.length === 1 && agent.ctx.sections[0].name === 'qq:output-style');
+  const handler = agent.ctx.handlers[0].handler;
+  const textMsg = { id: 'm-text', role: 'user', content: [{ type: 'text', text: '纯文字消息' }], source: { kind: 'user' } };
+  const dText = await handler({ signal: { aborted: false } }, async () => ({ kind: 'enter', messages: [textMsg] }));
+  check('纯文字步骤零注入', dText.kind === 'enter' && dText.messages.length === 1 && dText.messages[0] === textMsg);
+  const imgMsg = { id: 'm-img', role: 'user', content: [{ type: 'text', text: '看 [图片<abc.png>] 图' }], source: { kind: 'user' } };
+  const dImg = await handler({ signal: { aborted: false } }, async () => ({ kind: 'enter', messages: [imgMsg] }));
+  check('带图步骤注入一次带 source 的 snapshot 消息（模型可见）',
+    dImg.messages.length === 2 && dImg.messages[1].source.kind === 'qq-image-hint'
+      && dImg.messages[1].source.form === 'snapshot' && dImg.messages[1].source.sections[0].name === 'qq:image-hint'
+      && dImg.messages[1].source.sections[0].text === '图片提示'
+      && dImg.messages[1].content[0].text.includes('图片提示') && dImg.messages[1].content[0].text.includes('<system-reminder>'),
+    JSON.stringify(dImg.messages[1]));
+  const dAgain = await handler({ signal: { aborted: false } }, async () => ({ kind: 'enter', messages: [imgMsg] }));
+  check('同一图消息不重复注入', dAgain.messages.length === 1);
   const runtime2 = createTurnRuntime({
     TAG: '[test]', getConfig: () => ({ verbose: false, reply: { stylePrompt: '风格', imageHint: '' } }),
     ctx: { get: () => undefined }, getState: () => ({}), describeError: String,
   });
   const agent2 = wire(makeAgent());
-  check('imageHint 留空就不挂（消息内文本兜底）', runtime2.ensureImageHintSection(agent2) === false, String(agent2.ctx.sections.length));
-
-  const agent3 = { ctx: { get: () => undefined } };
-  check('没有 systemPrompt 服务时返回 false，由消息内文本兜底', runtime.ensureImageHintSection(agent3) === false);
+  runtime2.ensureImageHintHook(agent2);
+  const handler2 = agent2.ctx.handlers[0].handler;
+  const imgMsg2 = { id: 'm-img2', role: 'user', content: [{ type: 'image', attachment: { id: 'a1' } }], source: { kind: 'user' } };
+  const d2 = await handler2({ signal: { aborted: false } }, async () => ({ kind: 'enter', messages: [imgMsg2] }));
+  check('imageHint 留空就不注入（消息内回退也没内容）', d2.messages.length === 1);
+  const noService = { ctx: { get: () => undefined } };
+  check('没有 agent/pre-step 能力时返回 false，由消息内文本回退', runtime.ensureImageHintHook(noService) === false);
 }
 
 console.log('6c. 人格段：同一套 attachAgentSection，排在风格之前');
