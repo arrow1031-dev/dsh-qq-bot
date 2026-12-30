@@ -101,7 +101,7 @@ DSH Agent（默认每个 QQ 会话一个）
 | --- | --- | --- |
 | `lib/index.js` | 包入口**薄壳**：只转发，不放逻辑（包入口路径是对外契约，重构内部目录时它不该变） | `Config` `name` `inject` `apply` `cleanupStaleConfig` `pluginDiagnostics` |
 | `lib/assemble.js` | **组装根**：按 STAGE 表把阀门依次成型，返回装配结果与顺序；`describeAssembly()` 给启动日志 | `assembleValves` `describeAssembly` `ASSEMBLY_ORDER` `STAGE` |
-| `lib/config.js` | 配置契约：**扫描各目录的默认值 JSON** + schemastery schema + 合并/还原 + 废弃键识别 | `Config` `DEFAULTS` `DEFAULTS_SOURCES` `plainConfig` `mergeConfig` `staleConfigPaths` `CONF_SUFFIX` `SET_SUFFIX` `SETTINGS_SOURCES` `SETTINGS_FIELDS` `CORE_DEFAULT_FIELDS` `SETTINGS_TABS` `SETTINGS_SEARCH_ORDER` `describeError` |
+| `lib/config.js` | 配置契约门面（P1-5 拆分后只做 re-export，旧导入不变）；实现分在 `lib/config/{constants,discover,templates,schema,merge}.js`：自动发现 JSON → 设置页模板/骨架归一 → schemastery schema 与加载期护栏 → 合并/volatile 还原/废弃键识别；`describeError` 统一来自 `shared/errors.js` | `Config` `DEFAULTS` `DEFAULTS_SOURCES` `plainConfig` `mergeConfig` `staleConfigPaths` `CONF_SUFFIX` `SET_SUFFIX` `SETTINGS_SOURCES` `SETTINGS_FIELDS` `CORE_DEFAULT_FIELDS` `SETTINGS_TABS` `SETTINGS_SEARCH_ORDER` `describeError` |
 
 #### 2.1.1 默认值住在哪：各目录的 JSON，路径不写死
 
@@ -302,7 +302,11 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 | 文件 | 职责 | 关键导出 |
 | --- | --- | --- |
-| `gateway/plugin.js` | Cordis 插件主体：适配器生命周期、帧分发、回合/回复/视觉、主动发言、配置热更新 | `apply` `name` `inject` `cleanupStaleConfig` |
+| `gateway/plugin.js` | Cordis 插件主体（composition root）：装配 runtime/host/messaging/业务服务与生命周期（P1-5 起 apply 只做装配） | `apply` `name` `inject` `cleanupStaleConfig` `pluginDiagnostics` |
+| `gateway/runtime/context.js` | **RuntimeContext**（P1-5）：`CONFIG` 单一 owner + 热更新 `refresh/set/subscribe` + 统一 logger/describeError（收敛 14 份 getConfig/日志闭包） | `createRuntimeContext` |
+| `gateway/host-services.js` | **HostServices**（P1-5）：唯一接触宿主 `ctx` 的适配层（`ctx.get`→`ctx.reflect.get` 读服务、设置面板声明、审批通道挂载、废弃配置清理调度） | `createHostServices` `readHostService` `attachApprovalChannel` `createStaleCleanupScheduler` |
+| `gateway/{workspace-service,gate-edit,reply-probe,adapter-events,valve-wiring,startup-report,notice-wiring,hot-reload,media-services,messaging-stack}.js` | P1-5 从 plugin.js 抽出的装配件：工作区注册 / 闸门编辑回滚 / 回复探针 / 入站帧分发 / 阀门装配 / 启动日志 / 通知回合接线 / 配置热更新 / 媒体与模型服务 / 适配器+outbox 出站栈 | 各 `create*` / `attach*` 工厂 |
+| `gateway/route-kit.js` | HTTP 路由公共工具（P1-5）：统一 `json()` 与 `resolveGuard/requireGuard`（guard 缺失 fail-closed） | `json` `resolveGuard` `requireGuard` `MISSING_GUARD_ERROR` |
 | `gateway/turn-text.js` | 无状态回合文本工具：人格段、配置脱敏、昵称清洗、turn 失败原因归一、协议 id 归一（P3 2.4 第一阶段搬出） | `buildPersonaHint` `dropConfigPaths` `sanitizeDisplayName` `summarizeTurnReason` `idValue` |
 | `gateway/host-persona.js` | 宿主求值的「人设」文本：从 DSH `systemPrompt` 服务里只取已求值的 `soul:persona` 段（主动发言用；不重写 soul-md 的卡片优先级/插值逻辑） | `HOST_PERSONA_SECTION` `pickPersonaText` `createHostPersonaReader` |
 | `gateway/model-pick.js` | 模型选择：构建 `modelRouter` + `/model` 指令；依赖（ctx.get / 前缀 / 日志）由插件注入 | `createModelPicker` |
@@ -313,8 +317,12 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | `gateway/inbound-limits.js` | 入站限制：滑动窗口限流、队列深度、单条长度、限流提示去重 | `createInboundLimits` |
 | `gateway/auth-flow.js` | 授权与流程：主人私聊提示、动态码校验、`/auth` `/flow` 指令、授权后续跑 | `createAuthFlow` |
 | `gateway/artifact-collect.js` | 产物收集与打包：按 mtime 收会话目录新文件，异步 zip/tar | `createArtifactCollect` |
-| `gateway/vision.js` | 识图：显式识图模型 = 下载后描述并拼进上下文；两项留空 = 图片作为附件直接提交进会话，由会话模型自己看图（不支持则报错，不回退描述注入） | `createVision` |
-| `gateway/turn-runtime.js` | 回合运行时：入站主流程（限流/鉴权/识图/模型回合/回复）与图片缓存清扫 | `createTurnRuntime` |
+| `gateway/vision.js` | **VisionService**（P1-4）：识图：显式识图模型 = 下载后描述并拼进上下文；两项留空 = 图片作为附件直接提交进会话，由会话模型自己看图（不支持则报错，不回退描述注入）；统一模型路由（显式优先 → 会话当前模型 `model.current()` → `options`）与 `qq_history` 窗口识图（`describeHistoryImages`）同源 | `createVision` → `describeImages` `askVision` `downloadImage` `resolveVisionRoute` `describeHistoryImages` |
+| `gateway/admission/*.js` | **入站准入管线（InboundPipeline，P1-4）**：`acceptMessage` 前半段拆成有序 stage —— `dedupe`（去重）→ `policy`（开关/无主 fail-closed/白名单/偷表情包）→ `commands`（指令注册表）→ `mention`（前缀/回复 bot/@ 判定）→ `reply-context`（引用上下文）→ `compose`（空正文占位/引用单行化/长度截断）；任一 stage 可 skip/handled 短路 | `createAdmissionPipeline` → `run` |
+| `gateway/commands-registry.js` | **CommandRegistry（P1-4）**：`/model`（拥有者）、`/auth`、`/flow` 与群管理指令统一注册为有序处理器（admin → model → auth → flow），解析/错误文案沿用既有实现 | `createCommandRegistry` → `dispatch` |
+| `gateway/reply-media.js` | 行内媒体占位符登记表（P1-4）：工具按会话目标登记本回合图片/表情包并拿 token（`[图片]` / `[表情包]` / `#n` 显式序号），最终回复发送时取出交给 outbox（用完即清） | `createReplyMediaRegistry` → `add` `peek` `take` `clear`；`conversationKeyOf` |
+| `gateway/reply-hints.js` | 模型可见的回复格式提示（P1-4）：行末 `[切]` 拆消息、行内媒体占位符用法与 `\[切]` / `\[图片]` 转义；按协议能力与 `reply.inlineSequence` 动态派生、配置不变时逐字稳定（挂成 `qq:reply-hints` provider section，不破坏 prompt 缓存） | `buildReplyHints` |
+| `gateway/turn-runtime.js` | 回合运行时：入站准入（经 InboundPipeline）、路由/顺序锁/鉴权/限流/队列、回合执行（识图/模型回合/流式与中间发言/行内占位符与 `[切]` 出站）与图片缓存清扫 | `createTurnRuntime` → `acceptMessage` `runTurn` `runProactiveTurn` `ensure*Section` |
 | `gateway/index.js` | **HTTP 路由统一挂载**：ROUTE_MOUNTS 表（4 组 6 条路由：bind×2 / defaults / settings / sticker×2）+ 等 webServer 就绪 + 逆序注销 + 失败降级 | `mountHttpRoutes` `mountRoutesWhenReady` |
 | `gateway/route-auth.js` | **路由鉴权闸门（DSH 0.4-only）**：具名路由默认 `auth: 'required'`，WebServer 准入后把 Peer 作为 handler 第三参传入，插件拿到 Peer 即放行并保留 Origin/Referer 同源校验；拿不到 Peer 一律 401（fail-closed），不再回退已移除的 `connection.browserAuth` | `createRouteGuard` |
 | `gateway/routes-bind.js` | 扫码绑定的两条具名路由：只回状态与脱敏 appId，不碰密钥；`waiting` 期会给登录 URL，必须先过 `guard` | `registerBindRoutes` `BIND_STATE_PATH` `BIND_REFRESH_PATH` |
@@ -341,7 +349,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 | 文件 | 职责 | 关键导出 |
 | --- | --- | --- |
-| `tools/index.js` | 11 个 Agent 工具：`qqbot` `qqconfig` `qqgroup` `qq_websearch` `qq_webfetch` `qq_imgsearch` `qq_history` `qq_draw` `qq_sticker` `qqauth` `qq_send_file` | `createTools` → `registerTools` |
+| `tools/index.js` | 工具模块门面（P1-5 起只做 re-export）；实现拆为 `tools/registry.js`（createTools 编排/注册顺序）、`tools/defs/{qqbot,qqconfig,qqgroup,qq_websearch,qq_webfetch,qq_imgsearch,qq_history,qq_draw,qq_sticker,qqauth,qq_send_file}.js`（11 个工具定义）与 `tools/runtime.js`（回合快照/发送帧纯函数/registerTool/Moli 闸等公共前置） | `createTools` `resolveDrawTarget` `buildStickerSendFrames` `sanitizeToolValue` `resolveSendImagePath` |
 | `tools/send-file.js` | 文件发送的判定层：默认目标（群里要的也只私发拥有者）、允许根与 realpath 边界、内容闸策略（按魔数认媒体、大文件 fail-closed）、审批卡文案清洗；纯函数、可单测 | `checkFilePath` `contentScanPlan` `resolveSendFileTarget` `sanitizeCardText` `mediaKindOfHead` |
 | `tools/websearch.js` | 联网搜索：按可排序的后端优先级依次尝试（内置免 Key 多引擎 + web seam 里注册的 provider，全部经网络阀门）；解析器对病态输入保持线性 | `runWebSearch` `meLooksRelevant` `classifySearchError` |
 | `tools/imgsearch.js` | 图片反搜：TraceMoe / IQDB 等 + 图床上传 | `runImageSearch` `uploadToHost` |
@@ -355,7 +363,9 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 | 文件 | 职责 | 关键导出 |
 | --- | --- | --- |
-| `session/manager.js` | 会话条目与路由、访客工具闸、**被引用消息收集**（图片 + 正文，带归属校验）；被删除会话用 `revivedSessionId` 派生确定性 id 重建 | `createSession` → `sessionRoute` `getEntry` `entryForAgent` `collectReplyContext` `scopedSessionId` `revivedSessionId` |
+| `session/session-service.js` | **SessionService**：`convos`/entry 唯一 owner——会话路由（`routeOf` 复用 `gateway/target.js` + `safeSessionId` + 分流/共享）、entry 生命周期（`getEntry`/LRU 忙会话保护）、回合作用域身份（`withTurnScope` / guest fail-closed）、entry 字段写入（入站上下文 / flow 记账 / turns / interrupt / cancelAll）、访客工具闸、**被引用消息收集**（图片 + 正文，带归属校验）；被删除会话用 `revivedSessionId` 派生确定性 id 重建 | `createSessionService` → `routeOf` `sessionRoute` `getEntry` `entryForAgent` `collectReplyContext` `withTurnScope` `enterGuestTurnScope` `enqueue` `interrupt` `cancelAll` `scopedSessionId` `revivedSessionId` |
+| `session/manager.js` | **兼容门面**：保留旧导出与 `createSession(deps)`，转发放到 `session-service.js` 的实现（P1-3 拆分） | `createSession` `scopedSessionId` `revivedSessionId`（其余 re-export 自 `session-service.js`） |
+| `session/turn-queue.js` | **TurnQueue**：同会话串行队列、`pendingTurns` 统一记账（用户回合/授权续跑/主动回合）、`generation` 作废、到达顺序锁（同键串行 + 120s 超时兜底）；`entry.queue` 永远落成已决 promise | `createTurnQueue` → `acquireOrder` `enqueue` `pendingOf` `isBusy` `canEnqueue` `generationOf` `advanceGeneration` `isCurrentGeneration` |
 | `session/session-archive.js` | **归档召回 + 删除探测**：宿主「归档」集合里的 QQ 会话在被消息触发时拉回可见（`ArchivedSessionGate` 会 reject 归档会话的每一步、`create` 的 `reusable` 也排除它，不召回就是石沉大海）；`isDetached` 用「不在任何工作区账本」认出被**真正删除**的会话（dsh-session-manager 与 zh_pro 两种删除器都摘账本、但归档集合留不留 id 不同，所以判据取账本侧）。全 fail-soft | `createSessionArchive` → `recall` `isArchived` `isDetached` `stats` |
 | `session/model-router.js` | 模型选择自动检测：DSH `agentDefaultModel`（可写）→ `llm`（只读）→ 本地 per-chat 偏好 | `createModelRouter` `createPrefsFile` |
 | `session/workspace.js` | QQ_msg 工作区根解析（Documents 解析，与 DSH 默认工作区同级） | `qqMsgRootSync` `sessionWorkdir` |
@@ -365,7 +375,8 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 | 文件 | 职责 | 关键导出 |
 | --- | --- | --- |
-| `api/group-admin.js` | 三路权限判定（静态名单/动态授权/本群身份）+ 群管理指令 | `createAdmin` → `resolveAuthority` `hasPerm` `handleAdminCommand` |
+| `api/group-admin.js` | 三路权限判定（静态名单/动态授权/本群身份）+ 群管理指令（拥有者/超管名单比较统一走 `api/authority.js`） | `createAdmin` → `resolveAuthority` `hasPerm` `handleAdminCommand` |
+| `api/authority.js` | **AuthorityService（P1-4）**：拥有者/私聊/权限判据与 `turnSpeaker ?? speaker` 发言人快照的唯一实现——`isOwner` / `firstOwner` / `speakerOf` / `checkOwnerPrivate`（code 化）/ `checkOwnerCaller`（owner-settings 文案）/ `ownerPrivateGate`（qqauth/moli 文案）/ 历史鉴权权限辅助；各模块保留自己的错误文案 | `createAuthorityService` `isOwnerId` `firstOwnerId` `speakerOf` `checkOwnerPrivate` `isOwnerAuthority` `authorityHasAnyPerm` |
 | `api/group-actions.js` | 群管理动作表：动作 → 权限名（必填）+ OneBot 请求构造；工具与指令共用 | `GROUP_ACTIONS` `GROUP_ACTION_NAMES` `PERMISSION_LIST` `assertGroupActions` |
 | `api/qq-bind.js` | 官方 Bot 扫码绑定状态机：二维码回调、凭据回调、刷新/取消（SDK 动态 import） | `createQqBind` `loadOfficialConnect` |
 | `api/update-check.js` | 新版本探测：拉 registry 最新版、判断是否更新且与当前 DSH 兼容；6 小时缓存、失败静默 | `createUpdateChecker` `satisfies` `readPackageVersion` |
@@ -406,7 +417,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 **扩展点**：加协议 → 新写 `lib/transport/adapters/<协议>.mjs` + 在 `lib/transport/index.js` 与 `lib/config.js` 各加一项；加 Agent 工具 → 改 `lib/tools/index.js`，要在设置页露出参数就再往 `lib/tools/` 丢一个 `{group, defaults}` 的 JSON（**不用改 `config.js`**，它会自己扫到）；加 HTTP 路由 → 只改 `lib/gateway/index.js` 的 `ROUTE_MOUNTS`（**处理器第一行必须过 `deps.guard`**，否则这条路由绕开鉴权）；调阀门优先级 → 只改 `lib/valve/index.js` 的 `STAGE`。
 
-**测试与发布**：`test/run-all.mjs` 汇总 **60 个套件**（0.15.0 审计基线为 52 个；P0-5 补齐薄弱模块行为测试后新增 8 个：`test-artifact-collect` / `test-flow-delivery` / `test-inbound-limits` / `test-model-pick` / `test-routes-glue` / `test-gateway-routes` / `test-imagemeta` / `test-moli`；含 6 个协议适配器套件：onebot11 / onebot12 / satori / milky / qq-official / acid-uds，以及阀门/组装/权限/设置/搜索/生图/历史/授权链路/表情包/主动发言/客户端等），每个协议都自带零依赖假协议端（OneBot 11 的是 `test/mock-onebot.mjs`，其余在各自 `test-adapter-*.mjs` 内）；`npm test` 即跑全部，且按 `SUITE_BASELINE` / `SUITE_BASELINE_SKIPPED` 双表校验断言项数（有意增删断言时同步维护）。进 npm 包的只有 `lib/`、`cordis.patch.yml` 与根目录文档（见 `package.json` 的 `files`），`test/`、`examples/` 只在仓库里。
+**测试与发布**：`test/run-all.mjs` 汇总 **73 个套件**（0.15.0 审计基线为 52 个；P0-5 补齐薄弱模块行为测试后新增 8 个：`test-artifact-collect` / `test-flow-delivery` / `test-inbound-limits` / `test-model-pick` / `test-routes-glue` / `test-gateway-routes` / `test-imagemeta` / `test-moli`；P1 新增消息层/出站 4 个 + 会话队列 2 个 + 安全小修 1 个 + P1-4 准入/权限/识图/行内占位符 4 个；含 6 个协议适配器套件：onebot11 / onebot12 / satori / milky / qq-official / acid-uds，以及阀门/组装/权限/设置/搜索/生图/历史/授权链路/表情包/主动发言/客户端等），每个协议都自带零依赖假协议端（OneBot 11 的是 `test/mock-onebot.mjs`，其余在各自 `test-adapter-*.mjs` 内）；`npm test` 即跑全部，且按 `SUITE_BASELINE` / `SUITE_BASELINE_SKIPPED` 双表校验断言项数（有意增删断言时同步维护）。进 npm 包的只有 `lib/`、`cordis.patch.yml` 与根目录文档（见 `package.json` 的 `files`），`test/`、`examples/` 只在仓库里。
 
 ## 3. 关键数据流
 

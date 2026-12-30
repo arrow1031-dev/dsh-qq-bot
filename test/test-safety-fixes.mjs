@@ -15,6 +15,9 @@ import { registerSettingsRoutes } from '../lib/gateway/routes-settings.js';
 import { registerStickerRoutes } from '../lib/gateway/routes-sticker.js';
 import { mountHttpRoutes } from '../lib/gateway/index.js';
 import { createTurnRuntime } from '../lib/gateway/turn-runtime.js';
+import { createTurnRunner } from '../lib/gateway/turn-runner.js';
+import { createSessionNoticeService } from '../lib/session/notice-service.js';
+import { createNoticeKinds } from '../lib/session/notice-kinds.js';
 import { buildPersonaHint } from '../lib/gateway/turn-text.js';
 
 let pass = 0;
@@ -159,6 +162,8 @@ console.log('\n4. turnSpeaker 回合作用域：同回合可见、回合末清�
       async whenIdle() {
         if (options.hangWhenIdle === true) return await new Promise(() => {});
       },
+      cancelCauses: [],
+      cancel(cause) { this.cancelCauses.push(cause); },
     };
     const entry = { sessionId: 'sess-safety', generation: 1, turns: 0, dshAllowed: true, agent };
     entryRef = entry;
@@ -170,7 +175,7 @@ console.log('\n4. turnSpeaker 回合作用域：同回合可见、回合末清�
         interimMinGapMs: 500, stylePrompt: '', imageHint: '', firstTurnHint: '',
       },
       persona: { enabled: false, name: '', text: '' },
-      proactive: options.proactive === undefined ? null : options.proactive,
+      proactive: options.proactive === undefined ? null : { enabled: true, ...options.proactive },
     };
     const state = { stats: { replies: 0 } };
     let uidSeq = 0;
@@ -181,6 +186,7 @@ console.log('\n4. turnSpeaker 回合作用域：同回合可见、回合末清�
       ctx: { timeout(cb, ms) { const t = setTimeout(cb, ms); return () => clearTimeout(t); } },
       describeError: (error) => (error && error.message ? error.message : String(error)),
       sendReply: (frame, text, quote) => { sent.push({ frame, text, quote }); return true; },
+      outbound: { send: async (target, text, opts) => { sent.push({ target, text, opts }); return { ok: true, status: 'delivered', results: [], degradations: [] }; } },
       adminApi: { TIER_LABEL: {} },
       describeImages: async () => ({ error: '', ownNames: [], replyNames: [], paths: [], descriptions: [], imageBlocks: [] }),
       streamBridge: { push() {}, end: async () => ({ ok: true }) },
@@ -189,7 +195,16 @@ console.log('\n4. turnSpeaker 回合作用域：同回合可见、回合末清�
       sanitizeDisplayName: (value) => String(value === undefined || value === null ? '' : value),
       buildPersonaHint,
     });
-    return { runtime, entry, agent, cfg, state, sent, seenTurnSpeaker, sections, messages };
+    const noticeService = createSessionNoticeService({ getConfig: () => cfg, kinds: createNoticeKinds() });
+    const runner = createTurnRunner({
+      TAG: '[test]',
+      getConfig: () => cfg,
+      getState: () => state,
+      describeError: (error) => (error && error.message ? error.message : String(error)),
+      noticeService,
+      outbound: { send: async (target, text, opts) => { sent.push({ target, text, opts }); return { ok: true, status: 'delivered', results: [], degradations: [] }; } },
+    });
+    return { runtime, runner, entry, agent, cfg, state, sent, seenTurnSpeaker, sections, messages };
   }
   const frame = { message_type: 'group', group_id: '111', user_id: 'u1', sender: { card: 'A', nickname: 'A' }, message_id: 'm1' };
   const snap = { userId: 'u1', groupId: '111', tier: 'owner', owner: true, sources: ['static'] };
@@ -228,7 +243,7 @@ console.log('\n4. turnSpeaker 回合作用域：同回合可见、回合末清�
   {
     const h = makeHarness({ proactive: {} });
     h.entry.dshAllowed = true;
-    const result = await h.runtime.runProactiveTurn({ entry: h.entry, groupId: '333', topic: '鲸鱼' });
+    const result = await h.runner.runNoticeTurn(h.entry, { kind: 'proactive', groupId: '333', cue: { topic: '鲸鱼' }, delivery: 'wake' });
     check('主动回合内工具窗口看到 guest 快照（owner=false、groupId=群号）',
       h.seenTurnSpeaker.length === 1 && h.seenTurnSpeaker[0] !== null
         && h.seenTurnSpeaker[0].owner === false && h.seenTurnSpeaker[0].tier === 'guest'
@@ -239,12 +254,15 @@ console.log('\n4. turnSpeaker 回合作用域：同回合可见、回合末清�
       JSON.stringify({ turnSpeaker: h.entry.turnSpeaker, dshAllowed: h.entry.dshAllowed }));
     check('主动回合正文照常发出', result.ok === true && result.text === '回复正文' && h.sent.length === 1,
       JSON.stringify({ result, sent: h.sent.length }));
+    check('主动回合用显式 MessageTarget 发送（不再伪造入站 frame）',
+      h.sent.length === 1 && h.sent[0].target !== undefined && h.sent[0].target.kind === 'group' && h.sent[0].target.id === '333' && h.sent[0].frame === undefined,
+      JSON.stringify(h.sent[0]));
 
     const t = makeHarness({ proactive: { idleTimeoutMs: 20 }, hangWhenIdle: true });
     t.entry.dshAllowed = true;
     const keepAlive = setInterval(() => {}, 1000);
     let timed;
-    try { timed = await t.runtime.runProactiveTurn({ entry: t.entry, groupId: '444' }); }
+    try { timed = await t.runner.runNoticeTurn(t.entry, { kind: 'proactive', groupId: '444', delivery: 'wake' }); }
     finally { clearInterval(keepAlive); }
     check('主动回合超时：turnSpeaker 仍是 guest 快照（fail-closed，不还给残留回合原身份）',
       timed.ok === false && t.entry.turnSpeaker !== undefined && t.entry.turnSpeaker !== null

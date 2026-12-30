@@ -545,8 +545,12 @@ try {
   check('输出风格与图片提示都挂成了 agent 级 system prompt',
     styleNames.includes('qq:output-style') && styleNames.includes('qq:image-hint'),
     JSON.stringify(styleNames));
-  check('输出风格排在图片提示之前（order 100 < 200）',
-    styleSections.every((s) => (s.name === 'qq:output-style' ? s.order === 100 : s.order === 200)),
+  check('系统提示段顺序固定：风格 100 → 回复格式 110 → 图片提示 200',
+    styleSections.every((s) => {
+      if (s.name === 'qq:output-style') return s.order === 100;
+      if (s.name === 'qq:reply-hints') return s.order === 110;
+      return s.order === 200;
+    }) && styleNames.includes('qq:reply-hints'),
     JSON.stringify(styleSections.map((s) => s.name + '@' + s.order)));
   check('首轮上下文不再塞风格提示（改由系统提示承担）',
     !replyText.includes('这是一次 QQ 聊天'),

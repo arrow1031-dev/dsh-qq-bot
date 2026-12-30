@@ -36,9 +36,13 @@
     "@deepseek-ai/schemastery": "^3.18.4"
   },
   "peerDependencies": {
+    "@deepseek-ai/dsh-llm": "*",
     "@deepseek-ai/dsh-tools": "*"
   },
   "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-llm": {
+      "optional": true
+    },
     "@deepseek-ai/dsh-tools": {
       "optional": true
     }

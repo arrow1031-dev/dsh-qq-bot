@@ -5,7 +5,7 @@
  * 守的是「同一份知识只写一遍」：动作 → 权限名 / OneBot 请求只允许在
  * lib/api/group-actions.js 里定义；缺 permission 必须是加载期错误，不能静默放行。
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { GROUP_ACTIONS, GROUP_ACTION_NAMES, PERMISSION_LIST, assertGroupActions, toId } from '../lib/api/group-actions.js';
 import { createAdmin } from '../lib/api/group-admin.js';
 
@@ -72,11 +72,19 @@ console.log('3. 请求构造（参数不足一律 null）');
 
 console.log('4. 两条路径不再各写一份（防回退）');
 {
-  const tools = readFileSync(new URL('../lib/tools/index.js', import.meta.url), 'utf8');
+  // P1-5：工具定义拆到 tools/defs/*.js；约定检查覆盖全部工具实现文件。
+  const toolsDir = new URL('../lib/tools/', import.meta.url);
+  const tools = [
+    readFileSync(new URL('index.js', toolsDir), 'utf8'),
+    readFileSync(new URL('registry.js', toolsDir), 'utf8'),
+    readFileSync(new URL('runtime.js', toolsDir), 'utf8'),
+    ...readdirSync(new URL('defs/', toolsDir)).filter((f) => f.endsWith('.js')).sort()
+      .map((f) => readFileSync(new URL('defs/' + f, toolsDir), 'utf8')),
+  ].join('\n');
   const admin = readFileSync(new URL('../lib/api/group-admin.js', import.meta.url), 'utf8');
   check('工具侧不再有 TOOL_PERMISSION 表', tools.includes('TOOL_PERMISSION') === false);
   check('工具侧不再有 plans 请求表', tools.includes('const plans = {') === false);
-  check('工具侧从动作表 import', tools.includes("from '../api/group-actions.js'"));
+  check('工具侧从动作表 import', /from '\.\.(\/\.\.)?\/api\/group-actions\.js'/.test(tools));
   check('指令侧从动作表 import', admin.includes("from './group-actions.js'"));
   check('指令侧不再自己写 set_group_ban', admin.includes("action: 'set_group_ban'") === false);
 }

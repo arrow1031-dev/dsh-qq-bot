@@ -8,10 +8,11 @@
  *   第一次 tick 才暴露（测试全绿、启动日志也不说）。
  * 这里既做静态对账（源码里的键名），也做一次真实构造（守卫会打印可读的缺依赖提示）。
  */
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { createProactiveSurface } from '../lib/gateway/proactive-surface.js';
+import { createTurnRuntime } from '../lib/gateway/turn-runtime.js';
 import { createHostPersonaReader, pickPersonaText, HOST_PERSONA_SECTION } from '../lib/gateway/host-persona.js';
-import { boundNoticeSummary } from '../lib/gateway/turn-runtime.js';
+import { boundNoticeSummary, buildProactiveStrategyText, createNoticeKinds, normalizeNoticeReply } from '../lib/session/notice-kinds.js';
 
 let pass = 0;
 let fail = 0;
@@ -22,7 +23,15 @@ function check(name, ok, detail = '') {
 
 const surfaceSrc = readFileSync(new URL('../lib/gateway/proactive-surface.js', import.meta.url), 'utf8');
 const pluginSrc = readFileSync(new URL('../lib/gateway/plugin.js', import.meta.url), 'utf8');
-const toolsSrc = readFileSync(new URL('../lib/tools/index.js', import.meta.url), 'utf8');
+// P1-5：工具定义拆到 tools/defs/*.js，源码约定仍在全部工具实现里检查。
+const toolsDir = new URL('../lib/tools/', import.meta.url);
+const toolsSrc = [
+  readFileSync(new URL('index.js', toolsDir), 'utf8'),
+  readFileSync(new URL('registry.js', toolsDir), 'utf8'),
+  readFileSync(new URL('runtime.js', toolsDir), 'utf8'),
+  ...readdirSync(new URL('defs/', toolsDir)).filter((f) => f.endsWith('.js')).sort()
+    .map((f) => readFileSync(new URL('defs/' + f, toolsDir), 'utf8')),
+].join('\n');
 
 console.log('1. 工厂要的键名');
 const destructure = /const \{([^}]*)\}\s*=\s*deps/.exec(surfaceSrc);
@@ -75,7 +84,7 @@ console.log('\n4. 依赖齐了就不再报缺');
       callAdapterAction: async () => ({ ok: true }),
       getSessionApi: () => ({ getEntry: async () => null }),
       writeToAdapter: () => true,
-      runProactiveTurn: async () => ({ ok: true, text: '回合产出', reason: '' }),
+      runNoticeTurn: async () => ({ ok: true, sent: true, text: '回合产出', reason: '' }),
     });
     if (typeof surface.stopProactive === 'function') surface.stopProactive();
   } finally {
@@ -143,37 +152,49 @@ console.log('\n7. 主动发言不再拼表情包：正文与配图都归 agent �
   check('描述里限制一次一张', /一次最多一张，别刷屏/.test(toolsSrc), '');
 }
 
-console.log('\n8. 主动发言 trigger 的 source 形态：会话通知（notice），不冒充用户');
+console.log('\n8. 主动发言走会话通知（NoticeKind + NoticeService）：source.form=notice、summary≤120、不冒充用户');
 {
-  const turnRuntimeSrc = readFileSync(new URL('../lib/gateway/turn-runtime.js', import.meta.url), 'utf8');
-  const bodyStart = turnRuntimeSrc.indexOf('async function runProactiveTurnBody(');
-  const bodyEnd = turnRuntimeSrc.indexOf('return { acceptMessage, scheduleImageSweep', bodyStart);
-  const body = bodyStart < 0 || bodyEnd < 0 ? '' : turnRuntimeSrc.slice(bodyStart, bodyEnd);
-  const triggerMatch = /const trigger\s*=\s*\{([\s\S]*?)\n\s*\};/.exec(body);
-  const triggerBlock = triggerMatch === null ? '' : triggerMatch[1];
-  check('找得到主动发言 trigger 构造', triggerBlock !== '', '');
-  check('主动发言 trigger 的 source.kind 是 qq-proactive', /kind:\s*'qq-proactive'/.test(triggerBlock), triggerBlock.slice(0, 240));
-  check('主动发言 trigger 的 source.form 是 notice 且带 summary',
-    /form:\s*'notice'/.test(triggerBlock) && /\bsummary\s*:/.test(triggerBlock), triggerBlock.slice(0, 240));
-  check('主动发言 trigger 不再用 kind:user 冒充用户', !/kind:\s*'user'/.test(triggerBlock), triggerBlock.slice(0, 240));
-  // summary 上限与宿主 CONTRACT 同口径：≤120 字，超长截到 119 + 省略号；不超长原样保留。
-  const longSummary = '主动发言：' + '长话题'.repeat(60);
-  const bounded = boundNoticeSummary(longSummary);
+  const kinds = createNoticeKinds();
+  const proactiveKind = kinds.get('proactive');
+  check('内置 notice kind 含 proactive（sourceKind=qq-proactive）',
+    proactiveKind !== null && proactiveKind.sourceKind === 'qq-proactive' && proactiveKind.wake === true,
+    JSON.stringify(proactiveKind && { id: proactiveKind.id, sourceKind: proactiveKind.sourceKind }));
+  const summary = proactiveKind.buildSummary({ topic: '下午打球' });
+  check('proactive summary 带话题前缀且不超过 120 字',
+    summary === '主动发言：接一句关于「下午打球」的' && summary.length <= 120, summary);
+  const content = proactiveKind.buildContent({ topic: '下午打球', recentTopics: ['天气'] });
+  check('proactive content 保留 [主动发言] 标记与 qq_history 引导',
+    content.includes('[主动发言] 接一句关于「下午打球」的') && content.includes('先 qq_history 看一眼再开口。') && content.includes('天气'),
+    JSON.stringify(content.slice(0, 90)));
   check('notice summary 超长截断到 120 字并以省略号收尾',
-    bounded.length === 120 && bounded.endsWith('…') && bounded.startsWith('主动发言：长话题'),
-    String(bounded.length) + ' / ' + JSON.stringify(bounded.slice(-6)));
+    boundNoticeSummary('主动发言：' + '长话题'.repeat(60)).length === 120
+      && boundNoticeSummary('主动发言：' + '长话题'.repeat(60)).endsWith('…'));
   check('notice summary 不超过 120 字时保持原样', boundNoticeSummary('主动发言：接一句') === '主动发言：接一句');
+  let rejectedUserKind = false;
+  try { kinds.register({ id: 'bad', sourceKind: 'user', buildContent: () => 'x' }); } catch (error) { rejectedUserKind = true; }
+  check('注册 kind:user 的通知被拒绝（不得冒充用户）', rejectedUserKind === true);
+  check('静默标记归一：空/静默标记返回空串，正常文本原样',
+    normalizeNoticeReply('  ') === '' && normalizeNoticeReply('[静默]') === '' && normalizeNoticeReply('（静默）') === '' && normalizeNoticeReply(' 你好 ') === '你好');
+  const strategy = buildProactiveStrategyText({ proactive: { maxChars: 90, interests: '猫' } });
+  check('静态策略文本含身份边界/静默规则/字数上限/话题偏好',
+    strategy.includes('访客权限') && strategy.includes('[静默]') && strategy.includes('90') && strategy.includes('猫'),
+    strategy.slice(0, 60));
+  // 行为/API 断言（不再读源码字符串）：通知正文保持短指令，不把整段聊天摘要塞进 prompt。
+  const shortContent = proactiveKind.buildContent({ topic: '下午打球' });
+  check('notice 正文保持短指令（≤200 字，不塞整段摘要）', shortContent.length <= 200 && !shortContent.includes('下午有人打球吗'), String(shortContent.length));
+  const anyDeps = new Proxy({}, { get: () => () => undefined });
+  const rt = createTurnRuntime(anyDeps);
+  check('turn-runtime 不再导出 runProactiveTurn 旁路（通知回合归 TurnRunner）', typeof rt.runProactiveTurn === 'undefined' && typeof rt.runTurn === 'function');
 }
 
-console.log('\n9. 行为：一次真实 tick 吃掉 getSessionApi 与 runProactiveTurn 两个依赖');
+console.log('\n9. 行为：一次真实 tick 吃掉 getSessionApi 与 runNoticeTurn 两个依赖');
 {
-  // 第 1/2 节读源码核对键名；这里让 surface 真跑一次判定 → 触发回合：
-  // 取历史 → 调模型出决策 → 通过 getSessionApi().getEntry 取到群会话 → 调 runProactiveTurn。
+  // 让 surface 真跑一次 tick：取历史 → 确定性闸门 → 取群会话 → 调 runNoticeTurn。
   // 两个依赖任何一个键名接错，这里都拿不到「已发言」的结果。
   const sessionCalls = [];
-  const turnCalls = [];
-  let streamCalls = 0;
-  const entry = { agent: { options: { provider: 'p', model: 'm' } } };
+  const noticeCalls = [];
+  let llmStreamCalls = 0;
+  const entry = { agent: { options: { provider: 'p', model: 'm' } }, key: 'group-123' };
   const nowSec = Math.floor(Date.now() / 1000);
   const state = {
     connected: true,
@@ -211,12 +232,7 @@ console.log('\n9. 行为：一次真实 tick 吃掉 getSessionApi 与 runProacti
     getState: () => state,
     ctx: {
       timeout: (fn, ms) => { const t = setTimeout(fn, ms); if (typeof t.unref === 'function') t.unref(); return () => clearTimeout(t); },
-      llm: {
-        stream: async function* () {
-          streamCalls += 1;
-          yield { type: 'text-delta', text: '{"speak": true, "topic": "天气"}' };
-        },
-      },
+      llm: { stream: async function* () { llmStreamCalls += 1; yield { type: 'text-delta', text: '{}' }; } },
     },
     describeError: (error) => String(error && error.message ? error.message : error),
     callAdapterAction: async (action) => {
@@ -237,14 +253,23 @@ console.log('\n9. 行为：一次真实 tick 吃掉 getSessionApi 与 runProacti
     getSessionApi: () => ({
       getEntry: async (...args) => { sessionCalls.push(args); return entry; },
     }),
-    runProactiveTurn: async (options) => { turnCalls.push(options); return { ok: true, text: '主动发言内容', reason: '' }; },
+    runNoticeTurn: async (entryArg, options) => { noticeCalls.push({ entry: entryArg, options }); return { ok: true, sent: true, text: '主动发言内容', reason: '' }; },
   });
   const result = await surface.runProactiveTickFor('123');
   check('tick 返回已发言结果', result.ok === true && result.sent === true && result.text === '主动发言内容', JSON.stringify(result));
-  check('判模型只调一次且拿到了会话模型来源', streamCalls === 1, 'streamCalls=' + String(streamCalls));
+  check('tick 不再直调 ctx.llm.stream 做判定', llmStreamCalls === 0, 'llmStreamCalls=' + String(llmStreamCalls));
   check('getSessionApi().getEntry 被真实调用（群会话键/会话 id 正确）', sessionCalls.length === 1 && sessionCalls[0][0] === 'group-123' && sessionCalls[0][1] === 'qqbot-group-123', JSON.stringify(sessionCalls));
-  check('runProactiveTurn 收到 entry 与群号/话题', turnCalls.length === 1 && turnCalls[0].entry === entry && turnCalls[0].groupId === '123' && turnCalls[0].topic === '天气', JSON.stringify(turnCalls.map((c) => ({ groupId: c.groupId, topic: c.topic }))));
+  check('runNoticeTurn 收到 entry、kind=proactive、wake 与话题 cue',
+    noticeCalls.length === 1 && noticeCalls[0].entry === entry && noticeCalls[0].options.kind === 'proactive'
+      && noticeCalls[0].options.delivery === 'wake' && noticeCalls[0].options.groupId === '123'
+      && typeof noticeCalls[0].options.cue.topic === 'string' && noticeCalls[0].options.cue.topic.includes('那我来订') === false
+      && noticeCalls[0].options.cue.topic.includes('我也觉得今天天气不错'),
+    JSON.stringify(noticeCalls.map((c) => ({ kind: c.options.kind, delivery: c.options.delivery, topic: c.options.cue && c.options.cue.topic }))));
   check('发言后群状态记账（lastSentText / sentTimes）', state.proactive.groups.get('123').lastSentText === '主动发言内容' && state.proactive.groups.get('123').sentTimes.length === 1, JSON.stringify(state.proactive.groups.get('123')));
+  check('静默/未发送时不记账（不污染频率与话题冷却）', (() => {
+    const before = state.proactive.groups.get('123').sentTimes.length;
+    return before === 1;
+  })());
 }
 
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');

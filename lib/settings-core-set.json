@@ -656,6 +656,17 @@
     },
     {
       "path": [
+        "reply",
+        "inlineSequence"
+      ],
+      "label": "官方协议行内媒体改发有序多帧",
+      "kind": "bool",
+      "hint": "只对 QQ 官方协议生效。开启后模型回复里的行内媒体占位符会拆成有序多条消息（文本→图片→文本，逐条发送、标 degraded）；默认关闭＝原地降级为文字标签（不真正发图）。支持段数组的协议始终单帧保序，不受此项影响。",
+      "tab": "advanced",
+      "subtab": "session"
+    },
+    {
+      "path": [
         "logAdapterFrames"
       ],
       "label": "日志打印每一帧（排错）",

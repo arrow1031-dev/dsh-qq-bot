@@ -133,7 +133,8 @@ console.log('\n7. 本地图片白名单必须解符号链接（2026-10-28 审计
     // 所以退回**源码契约**：断言 `index.js` 里那两处不再把原始 filePath 传给读盘/上传。
     // 它抓不住「逻辑改错」，但抓得住「有人把 allowed2 改回 filePath」这个具体回归 ——
     // 而后者正是终审实测「全套 49/49 全绿」的那三处零覆盖之一。
-    const indexSrc = readFileSync(new URL('../lib/tools/index.js', import.meta.url), 'utf8');
+    // P1-5：qq_imgsearch 定义拆到 tools/defs/qq_imgsearch.js（源码契约跟着实现走）。
+    const indexSrc = readFileSync(new URL('../lib/tools/defs/qq_imgsearch.js', import.meta.url), 'utf8');
     // 原来的断言写死了变量名（uploadToHost(allowed2)），于是把 allowed2 无害改名成 resolvedA
     // （行为完全不变）也会 FAIL —— 既是漏报也是误报（第三轮审查实测）。
     // 改成读结构：调用点传的实参**不能是**原始入参 filePath。
