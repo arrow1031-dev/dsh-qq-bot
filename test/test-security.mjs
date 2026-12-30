@@ -359,7 +359,7 @@ console.log('\n12. 凭据不进日志（第三轮审查 medium）');
   });
 }
 
-console.log('\n13. 路由闸门：鉴权服务在但方法缺失 → fail-closed（M13）');
+console.log('\n13. 路由闸门（DSH 0.4-only）：Peer 准入 + 同源校验，缺 Peer fail-closed');
 {
   const m = await import('../lib/gateway/route-auth.js');
   const mkRes = () => {
@@ -372,51 +372,52 @@ console.log('\n13. 路由闸门：鉴权服务在但方法缺失 → fail-closed
   };
   const mkReq = () => ({ headers: { host: 'example.com' } });
 
-  // ① 服务存在、browserAuth 方法缺失 → 必须拒绝（不是放行）
-  const denied = createRouteGuard({ get: (n) => (n === 'connection' ? { browserAuth: {} } : n === 'webServer' ? { protocol: 'https:' } : undefined) }, () => {});
+  // ① DSH 0.4：WebServer 的 auth: 'required' 准入后把 Peer 作为 handler 第三参传入；有 Peer 即放行。
+  const logs = [];
+  const guard = createRouteGuard({ get: () => undefined }, (line) => { logs.push(line); });
   const res1 = mkRes();
-  await check('鉴权服务在但取不到 isAuthenticated → 拒绝（fail-closed）', () => {
-    const pass = denied(mkReq(), res1);
-    assert.strictEqual(pass, false, '不该放行');
-    assert.strictEqual(res1.result.status, 401, '应回 401，实际 ' + res1.result.status);
+  await check('同源且拿到宿主准入的 Peer → 放行', () => {
+    const pass = guard(mkReq(), res1, { id: 'peer-1' });
+    assert.strictEqual(pass, true, '有 Peer 应放行');
+    assert.strictEqual(res1.result.status, null, '不该写 401');
+    assert.strictEqual(logs.length, 0, '不该报鉴权缺失：' + logs.join('; '));
   });
 
-  // ② 服务真的不在 → 按设计放行（老版本 DSH 没有鉴权层）
-  const passThrough = createRouteGuard({ get: (n) => (n === 'webServer' ? { protocol: 'https:' } : undefined) }, () => {});
+  // ② 拿不到 Peer（handler 没收到宿主准入的 Peer / 绕过宿主直接调 guard）→ fail-closed 拒绝。
   const res2 = mkRes();
-  await check('鉴权服务完全不在 → 放行（老版本环境没有鉴权层）', () => {
-    const pass = passThrough(mkReq(), res2);
-    assert.strictEqual(pass, true);
-    assert.strictEqual(res2.result.status, null);
+  await check('拿不到 Peer → 401（fail-closed，不再降级放行）', () => {
+    const pass = guard(mkReq(), res2);
+    assert.strictEqual(pass, false, '缺 Peer 不该放行');
+    assert.strictEqual(res2.result.status, 401, '应回 401，实际 ' + res2.result.status);
   });
 
-  // ③ 方法在、但报未登录 → 拒绝
-  const rejectUnauth = createRouteGuard({ get: (n) => (n === 'connection' ? { browserAuth: { isAuthenticated: () => false } } : n === 'webServer' ? { protocol: 'https:' } : undefined) }, () => {});
+  // ③ 缺 Peer 的告警只记一次，不刷屏。
   const res3 = mkRes();
-  await check('isAuthenticated 返回 false → 401', () => {
-    const pass = rejectUnauth(mkReq(), res3);
+  await check('缺 Peer 告警只记一次', () => {
+    const pass = guard(mkReq(), res3);
     assert.strictEqual(pass, false);
     assert.strictEqual(res3.result.status, 401);
+    assert.strictEqual(logs.length, 1, '应只告警一次，实际 ' + logs.length);
   });
 
-  // ④ 已登录 → 放行
-  const accept = createRouteGuard({ get: (n) => (n === 'connection' ? { browserAuth: { isAuthenticated: () => true } } : n === 'webServer' ? { protocol: 'https:' } : undefined) }, () => {});
+  // ④ 跨站 Origin：即使有 Peer 也直接拒（同源校验在 Peer 判定之前）。
   const res4 = mkRes();
-  await check('isAuthenticated 返回 true → 放行', () => {
-    const pass = accept(mkReq(), res4);
-    assert.strictEqual(pass, true);
+  await check('跨站 Origin 即使有 Peer 也 → 401', () => {
+    const pass = guard({ headers: { host: 'example.com', origin: 'http://evil.test' } }, res4, { id: 'peer-1' });
+    assert.strictEqual(pass, false);
+    assert.strictEqual(res4.result.status, 401);
   });
 
-  // ⑤ DSH 0.2.2+ / 0.3：connection.browserAuth 已移除，具名路由由宿主 auth: 'required'
-  //    先准入并把 Peer 作为 handler 第三参传入；拿到 Peer 就应放行，且不再报鉴权服务缺失。
-  const peerLogs = [];
-  const peerGuard = createRouteGuard({ get: (n) => (n === 'connection' ? {} : n === 'webServer' ? { protocol: 'http:' } : undefined) }, (line) => { peerLogs.push(line); });
+  // ⑤ 跨站 Referer 与 Origin: null 同样拒绝。
   const res5 = mkRes();
-  await check('DSH 0.3 Peer 准入：handler 收到 peer 即放行（不依赖已移除的 browserAuth）', () => {
-    const pass = peerGuard(mkReq(), res5, { id: 'peer-1' });
-    assert.strictEqual(pass, true, '有 Peer 应放行');
-    assert.strictEqual(res5.result.status, null, '不该写 401');
-    assert.strictEqual(peerLogs.length, 0, '不该再报鉴权服务缺失：' + peerLogs.join('; '));
+  const res5b = mkRes();
+  await check('跨站 Referer / Origin: null 即使有 Peer 也 → 401', () => {
+    const p1 = guard({ headers: { host: 'example.com', referer: 'http://evil.test/x' } }, res5, { id: 'peer-1' });
+    const p2 = guard({ headers: { host: 'example.com', origin: 'null' } }, res5b, { id: 'peer-1' });
+    assert.strictEqual(p1, false);
+    assert.strictEqual(res5.result.status, 401);
+    assert.strictEqual(p2, false);
+    assert.strictEqual(res5b.result.status, 401);
   });
 
   // ⑥ 路由 handler 必须把宿主传入的 peer 原样交给 guard，否则新宿主下仍会被判未登录。

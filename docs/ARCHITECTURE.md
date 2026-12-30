@@ -1,10 +1,14 @@
-# 架构（0.14.1）
+# 架构（0.15.0）
 
-把 QQ 消息桥给 DSH Agent：五种聊天协议各有一个**独立子进程适配器**，插件内核只认一套 stdio 帧和一套统一消息段（OneBot 11 风格）。帧的权威定义只有一处：[lib/transport/bridge/CONTRACT.md](../lib/transport/bridge/CONTRACT.md)。
+把 QQ 消息桥给 DSH Agent：六种聊天协议各有一个**独立子进程适配器**，插件内核只认一套 stdio 帧和一套统一消息段（OneBot 11 风格）。帧的权威定义只有一处：[lib/transport/bridge/CONTRACT.md](../lib/transport/bridge/CONTRACT.md)。
+
+> **DSH 基线**：只支持 DSH 0.4.x（建议范围 `>=0.4.0-0 <0.5.0-0`），不保留 0.2/0.3 的兼容分支；timer 固定注入 `std:timer`，具名 HTTP 路由按 0.4 约定由 WebServer 准入后把 Peer 作为 handler 第三参传入（见 2.3 `route-auth.js`）。
+>
+> **路线图状态**：3.9「主动发言 / 系统回合 → 会话通知（notice）→ 常规回合」与 3.10「统一出站 + 行内占位符」是 P1 目标链路（规划中，当前实现仍为旁路/分散发送，差异写在各节）；对应 P0→P2 的落地顺序见 REPORT 路线图。
 
 ## 1. 分层
 
-目录按「关注点」分层，每层只依赖它下面那层；阀门（valve）是三道独立的判定关口，
+目录按「关注点」分层，概念上每层只依赖它下面那层；实际存在 9 类跨层边，全部登记在 §5.5（含既有保留项与已知耦合）。阀门（valve）是三道独立的判定关口，
 由组装根按优先级装起来。改一处不用翻两千行闭包。
 
 ```
@@ -26,7 +30,7 @@ lib/transport/            传输层：独立子进程适配器，零 npm 依赖 
 lib/gateway/              网关层：路由与分发 —— 入站帧 → 会话 → 出站
    ├─ plugin.js           Cordis 插件主体（apply / 生命周期 / 帧分发）
    ├─ index.js            HTTP 路由统一挂载（ROUTE_MOUNTS 表）
-   ├─ route-auth.js       路由鉴权闸门（DSH Peer / 老版 cookie + 同源校验）
+   ├─ route-auth.js       路由鉴权闸门（DSH 0.4 Peer + 同源校验）
    ├─ routes-bind.js      扫码绑定的两条具名路由
    └─ commands.js         /auth · /flow 指令解析
    │
@@ -65,7 +69,7 @@ DSH Agent（默认每个 QQ 会话一个）
 | 30 | `valve/tool` | 工具闸门：名单判定 / 调用拦截 / 改闸门要码 | `security` |
 | 40 | `message` | 消息组装：分条 / 流式 / 中间发言 / 段构造 / 去重 | — |
 | 50 | `gateway` | 网关路由：入站分发 / 出站投递 / 路由挂载 / 指令解析 | 上面全部 |
-| 60 | `transport` | 协议适配：OneBot 11/12 / Satori / Milky / 官方 Bot | — |
+| 60 | `transport` | 协议适配：OneBot 11/12 / Satori / Milky / 官方 Bot / acid-uds（6 种） | — |
 
 数值越小越先成型，也越靠近请求入口（越早拦）。启动日志会打一行 `装配顺序 10:valve/network → …`，
 排障时先看它。依赖没成型就装配会直接抛错（不会静默降级成「没有阀门」）。
@@ -95,9 +99,9 @@ DSH Agent（默认每个 QQ 会话一个）
 
 | 文件 | 职责 | 关键导出 |
 | --- | --- | --- |
-| `lib/index.js` | 包入口**薄壳**：只转发，不放逻辑（包入口路径是对外契约，重构内部目录时它不该变） | `Config` `name` `inject` `apply` `cleanupStaleConfig` |
+| `lib/index.js` | 包入口**薄壳**：只转发，不放逻辑（包入口路径是对外契约，重构内部目录时它不该变） | `Config` `name` `inject` `apply` `cleanupStaleConfig` `pluginDiagnostics` |
 | `lib/assemble.js` | **组装根**：按 STAGE 表把阀门依次成型，返回装配结果与顺序；`describeAssembly()` 给启动日志 | `assembleValves` `describeAssembly` `ASSEMBLY_ORDER` `STAGE` |
-| `lib/config.js` | 配置契约：**扫描各目录的默认值 JSON** + schemastery schema + 合并/还原 + 废弃键识别 | `Config` `DEFAULTS` `DEFAULTS_SOURCES` `plainConfig` `mergeConfig` `staleConfigPaths` |
+| `lib/config.js` | 配置契约：**扫描各目录的默认值 JSON** + schemastery schema + 合并/还原 + 废弃键识别 | `Config` `DEFAULTS` `DEFAULTS_SOURCES` `plainConfig` `mergeConfig` `staleConfigPaths` `CONF_SUFFIX` `SET_SUFFIX` `SETTINGS_SOURCES` `SETTINGS_FIELDS` `CORE_DEFAULT_FIELDS` `SETTINGS_TABS` `SETTINGS_SEARCH_ORDER` `describeError` |
 
 #### 2.1.1 默认值住在哪：各目录的 JSON，路径不写死
 
@@ -289,7 +293,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 | 接口 | 成员 | 用途 |
 | --- | --- | --- |
-| **`traffic`**（流量管控） | `fetchText`（在用的入口）、`request`/`post`（**当前零生产调用**）、`createGuardProxy` | 走 valve 的出网动作都从这里过：调用方只声明**意图**（`useProxy` / `timeoutMs` / `binary`），代理怎么取、超时多少、体积怎么截断由阀门决定；**调用方拿不到代理串**。<br>**但不是「所有出网动作」都走这里**：`lib/tools/` 的多数工具直接 import `lib/shared/http.js`（那层复用同一套上限与代理语义，但不经 `valve.traffic`）；`lib/transport/` 的适配器更是独立进程、完全不受阀门约束（见 `docs/SECURITY.md` 的说明）。`traffic.request`/`post` 现在没有任何生产调用点。 |
+| **`traffic`**（流量管控） | `fetchText`（在用的入口）、`request`/`post`（**当前零生产调用**）、`createGuardProxy` | 走 valve 的出网动作都从这里过：调用方只声明**意图**（`useProxy` / `timeoutMs` / `binary`），代理怎么取、超时多少、体积怎么截断由阀门决定；**调用方拿不到代理串**。<br>**但不是「所有出网动作」都走这里**：`lib/tools/{imgsearch,index,moli,sticker,websearch}.js` 与 `gateway/vision.js` 共 6 个内部模块直接 import `lib/shared/http.js`（那层复用同一套上限与代理语义，但不经 `valve.traffic`）；`lib/transport/` 的适配器更是独立进程、完全不受阀门约束（见 `docs/SECURITY.md` 的说明）。`traffic.fetchText` 生产 1 处（`tools/index.js`），`traffic.request`/`post` 现在没有任何生产调用点。 |
 | **`proxyStatus`**（代理状态，只读） | `hasProxy` | 只回答「有没有配 HTTP 代理」，不含任何判定或出网能力。插件/工具读它来决定自己的行为（例如某些搜索/反搜引擎只在走代理时可用），**而不是自己去嗅探配置或代理串**。 |
 
 其余成员（`isAllowedTarget` `assertHost` `resolve` `canonicalHost` `proxy` 等策略判定，以及 `uninstall` 卸载钩子）不属于这两个接口，是阀门内部与排障用的。
@@ -300,6 +304,7 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | --- | --- | --- |
 | `gateway/plugin.js` | Cordis 插件主体：适配器生命周期、帧分发、回合/回复/视觉、主动发言、配置热更新 | `apply` `name` `inject` `cleanupStaleConfig` |
 | `gateway/turn-text.js` | 无状态回合文本工具：人格段、配置脱敏、昵称清洗、turn 失败原因归一、协议 id 归一（P3 2.4 第一阶段搬出） | `buildPersonaHint` `dropConfigPaths` `sanitizeDisplayName` `summarizeTurnReason` `idValue` |
+| `gateway/host-persona.js` | 宿主求值的「人设」文本：从 DSH `systemPrompt` 服务里只取已求值的 `soul:persona` 段（主动发言用；不重写 soul-md 的卡片优先级/插值逻辑） | `HOST_PERSONA_SECTION` `pickPersonaText` `createHostPersonaReader` |
 | `gateway/model-pick.js` | 模型选择：构建 `modelRouter` + `/model` 指令；依赖（ctx.get / 前缀 / 日志）由插件注入 | `createModelPicker` |
 | `gateway/proactive-surface.js` | 主动发言表面层：配置读取、排程、群级状态与 tick 编排；判定/提示词仍在 `session/proactive.js` | `createProactiveSurface` |
 | `gateway/adapter-supervision.js` | 适配器监管：启动参数、子进程生命周期、stdin 写帧、动作请求/超时、重启退避；每 30s 主动 ping，两次无 pong 发 `reconnect`（不重启进程）；状态仍在插件 `state` | `createAdapterSupervision` |
@@ -310,9 +315,12 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | `gateway/artifact-collect.js` | 产物收集与打包：按 mtime 收会话目录新文件，异步 zip/tar | `createArtifactCollect` |
 | `gateway/vision.js` | 识图：显式识图模型 = 下载后描述并拼进上下文；两项留空 = 图片作为附件直接提交进会话，由会话模型自己看图（不支持则报错，不回退描述注入） | `createVision` |
 | `gateway/turn-runtime.js` | 回合运行时：入站主流程（限流/鉴权/识图/模型回合/回复）与图片缓存清扫 | `createTurnRuntime` |
-| `gateway/index.js` | **HTTP 路由统一挂载**：ROUTE_MOUNTS 表 + 等 webServer 就绪 + 逆序注销 + 失败降级 | `mountHttpRoutes` `mountRoutesWhenReady` |
-| `gateway/route-auth.js` | **路由鉴权闸门**：DSH 0.2.2-rc.2+ 的具名路由默认 `auth: 'required'`，WebServer 准入后把 Peer 作为 handler 第三参传入（此时 `connection.browserAuth` 已移除），插件拿到 Peer 即放行并保留 Origin/Referer 同源校验；老版本 DSH 回退到 `connection.browserAuth.isAuthenticated`，服务不存在时按原策略降级放行、服务在但方法缺失时 fail-closed | `createRouteGuard` |
+| `gateway/index.js` | **HTTP 路由统一挂载**：ROUTE_MOUNTS 表（4 组 6 条路由：bind×2 / defaults / settings / sticker×2）+ 等 webServer 就绪 + 逆序注销 + 失败降级 | `mountHttpRoutes` `mountRoutesWhenReady` |
+| `gateway/route-auth.js` | **路由鉴权闸门（DSH 0.4-only）**：具名路由默认 `auth: 'required'`，WebServer 准入后把 Peer 作为 handler 第三参传入，插件拿到 Peer 即放行并保留 Origin/Referer 同源校验；拿不到 Peer 一律 401（fail-closed），不再回退已移除的 `connection.browserAuth` | `createRouteGuard` |
 | `gateway/routes-bind.js` | 扫码绑定的两条具名路由：只回状态与脱敏 appId，不碰密钥；`waiting` 期会给登录 URL，必须先过 `guard` | `registerBindRoutes` `BIND_STATE_PATH` `BIND_REFRESH_PATH` |
+| `gateway/routes-defaults.js` | 设置页「一键还原默认」的数据源：`GET /dsh-qq-bot/defaults`，只回默认值（编译期常量）不回当前配置，响应里没有真实密钥 | `DEFAULTS_PATH` `registerDefaultsRoutes` |
+| `gateway/routes-settings.js` | 设置页模板的数据源：`GET /dsh-qq-bot/settings`，下发标签页/字段/来源、更新状态、搜索后端目录与闸门保护面字段名 | `SETTINGS_PATH` `registerSettingsRoutes` |
+| `gateway/routes-sticker.js` | 表情包图库路由：`GET /dsh-qq-bot/sticker` 读状态 + `POST /dsh-qq-bot/sticker/rebuild` 后台重建索引/打标 | `STICKER_STATE_PATH` `STICKER_REBUILD_PATH` `registerStickerRoutes` |
 | `gateway/commands.js` | `/auth` `/flow` 文本解析、拦截判定、打包输入归一化、帮助文案 | `parseAuthCommand` `parseFlowCommand` `flowInterceptKind` `FLOW_HELP` |
 | `gateway/official-markdown.js` | 官方协议原生 markdown 的判定：只对 `qq-official` 生效，发送侧（`plugin.js`）与提示词侧（`turn-runtime.js`）共用同一个判据；附解除「一律纯文本」约束的提示段 | `officialMarkdownEnabled` `MARKDOWN_STYLE_HINT` |
 | `gateway/qq-approval.js` | QQ 审批卡：dsh 的 `approval/request` 瀑布与流程授权阀共用一条「私聊按钮 + 倒计时」通道；nonce 绑定、只认主人点击、超时 fail-closed、非官方协议不接管 | `createQqApproval` |
@@ -339,6 +347,8 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | `tools/imgsearch.js` | 图片反搜：TraceMoe / IQDB 等 + 图床上传 | `runImageSearch` `uploadToHost` |
 | `tools/moli.js` | Moli 引擎封装：探测可执行文件 + 按 dsh-moli 1.1.20 同一套参数调 `moli fetch` | `meFindMoli` `meMoliFetchText` |
 | `tools/imagegen.js` | 生图：OpenAI 兼容 `/images/generations`，含重试与任务轮询 | `generateImage` `parseImagePayload` |
+| `tools/sticker.js` | 表情包图库（最大的工具模块）：目录即库 + 内容哈希索引 + AI 自动打标 + 按标签挑图；增量重建（size+mtime → sha1 变更才重打标）；并 re-export 图像元信息函数 | `createStickerLibrary` `loadIndexAt` `writeIndexAt` `listImageFiles` `seriesSummary` `visionPayload` `resolveStickerTarget` `parseTagReply` |
+| `tools/sticker-gate.js` | 表情包发送闸门：概率 + 每群每小时上限 + 同图去重（内存态观感节流，不落盘） | `createStickerGate` `STICKER_GATE_DEFAULTS` `pickStickerSendStyle` |
 | `tools/qr.js` | 自研二维码编码器（字节模式、纠错等级 M、版本 1..9），零依赖 | `encode` `chooseVersion` `toTerminal` |
 
 ### 2.6 会话层 `lib/session/`
@@ -380,21 +390,23 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | 文件 | 职责 | 关键导出 |
 | --- | --- | --- |
 | `shared/http.js` | HTTP **传输机制**：直连 / CONNECT 隧道、超时、体积上限、截断语义。判定在 `valve/network/policy.js`，用哪个代理由阀门安装的解析器决定（`__setProxyResolver`），这里只负责「怎么出站」 | `multiEngineRequest` `fetchUrlViaProxy` `webSearchPost` `publicFetch` `currentProxy` `__setProxyResolver` |
-| `shared/compat.js` | DSH 版本兼容自检（范围只维护两个常量；0.4 起按运行时版本选择 timer 服务注入名） | `SUPPORT_FLOOR` `SUPPORT_CEILING` `timerServiceFor` `compatibilityInfo` |
+| `shared/compat.js` | DSH 版本兼容自检（0.4-only 基线：`SUPPORT_FLOOR='0.4.0-0'`、`SUPPORT_CEILING='0.5.0-0'`；timer 固定注入 `std:timer`，不再维护 0.2/0.3 兼容分支；保留版本比较供状态展示与更新探测） | `SUPPORT_FLOOR` `SUPPORT_CEILING` `compatibilityInfo` `detectDshVersion` `compareVersions` `describeCompatibility` |
 | `shared/imagemeta.js` | 图像元信息：扩展名 ↔ mediaType、按真实内容嗅探格式。与业务无关，凡判断/描述图片格式的地方都可复用 | `IMAGE_EXTS` `MIME_BY_EXT` `isImageExt` `mediaTypeOf` `sniffImage` |
 | `shared/gif.js` | GIF 解码（纯 JS）：调色板 / 透明索引 / 隔行 / 局部帧合成；解第 N 帧到 RGBA，或取首帧转 PNG | `decodeGifFrame` `gifFirstFrameToPng` |
 | `shared/png.js` | 手写 PNG 编码器（RGBA / 8bit / 无滤波），只用 `zlib.deflateRawSync`，不引图形库 | `encodePng` |
 | `shared/secret-scan.js` | 敏感内容识别与脱敏：字段名 / 已知前缀 / 裸长串三类规则；UUID、git 哈希、连字符英文不误报；`masked` 用于拒绝后的脱敏副本 | `scanText` `scanHits` |
+| `shared/whitelist.js` | 白名单目录内路径判定：**必须 realpath 后再比边界**（纯字符串前缀挡不住符号链接）；四处本地图片判定共用这一份实现 | `resolveInsideDir` `resolveInsideDirAsync` |
+| `shared/stream-text.js` | 从 DSH `llm.stream` 分块取正文：`text-delta` → `block-end` → `reasoning` 三级互斥兜底（识图 / 主动发言 / 表情包打标共用） | `collectStreamText` |
 
 ### 2.10 浏览器侧
 
 | 文件 | 职责 |
 | --- | --- |
-| `client/settings.js` | 插件详情页配置区（手写 `__ModuleLoader__` bundle，只依赖 react）。**模块 id 与插槽 key 都必须是 npm 包名**，设置命名空间 `NS` 仍是条目 id `dsh-qq-bot`（见「身份契约」） |
+| `client/settings.js` | 插件详情页配置区（手写 `__ModuleLoader__` bundle，只依赖 react）。**模块 id 与插槽 key 都必须是 npm 包名**，设置命名空间 `NS` 仍是条目 id `dsh-qq-bot`（见「身份契约」）。内嵌一份二维码编码器副本（与 `lib/tools/qr.js` 重复，由 `test-qr-consistency.mjs` 逐位比对防漂移）；`lib/client/**` 被 `tsconfig.json` 排除在 typecheck 外，行为由 `test-client.mjs` / `test-qr-consistency.mjs` 守 |
 
 **扩展点**：加协议 → 新写 `lib/transport/adapters/<协议>.mjs` + 在 `lib/transport/index.js` 与 `lib/config.js` 各加一项；加 Agent 工具 → 改 `lib/tools/index.js`，要在设置页露出参数就再往 `lib/tools/` 丢一个 `{group, defaults}` 的 JSON（**不用改 `config.js`**，它会自己扫到）；加 HTTP 路由 → 只改 `lib/gateway/index.js` 的 `ROUTE_MOUNTS`（**处理器第一行必须过 `deps.guard`**，否则这条路由绕开鉴权）；调阀门优先级 → 只改 `lib/valve/index.js` 的 `STAGE`。
 
-**测试与发布**：`test/run-all.mjs` 汇总 **49 个套件**（5 个协议各一套 + 阀门/组装/权限/设置/搜索/生图/历史/授权链路/表情包/写调度等），每个协议都自带零依赖假协议端（OneBot 11 的是 `test/mock-onebot.mjs`，其余在各自 `test-adapter-*.mjs` 内）；`npm test` 即跑全部。进 npm 包的只有 `lib/`、`cordis.patch.yml` 与根目录文档（见 `package.json` 的 `files`），`test/`、`examples/` 只在仓库里。
+**测试与发布**：`test/run-all.mjs` 汇总 **60 个套件**（0.15.0 审计基线为 52 个；P0-5 补齐薄弱模块行为测试后新增 8 个：`test-artifact-collect` / `test-flow-delivery` / `test-inbound-limits` / `test-model-pick` / `test-routes-glue` / `test-gateway-routes` / `test-imagemeta` / `test-moli`；含 6 个协议适配器套件：onebot11 / onebot12 / satori / milky / qq-official / acid-uds，以及阀门/组装/权限/设置/搜索/生图/历史/授权链路/表情包/主动发言/客户端等），每个协议都自带零依赖假协议端（OneBot 11 的是 `test/mock-onebot.mjs`，其余在各自 `test-adapter-*.mjs` 内）；`npm test` 即跑全部，且按 `SUITE_BASELINE` / `SUITE_BASELINE_SKIPPED` 双表校验断言项数（有意增删断言时同步维护）。进 npm 包的只有 `lib/`、`cordis.patch.yml` 与根目录文档（见 `package.json` 的 `files`），`test/`、`examples/` 只在仓库里。
 
 ## 3. 关键数据流
 
@@ -491,12 +503,49 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 已知边界（媒体不扫内容、2MB 扫描上限、脱敏只是正则打码）见 `docs/SECURITY.md` 的「文件发送」一节。
 
+### 3.9 主动发言与系统回合（P1 目标：会话通知驱动常规回合；当前 0.15.0 仍为旁路）
+
+**现状（旁路，规划由 P1-2 替换）**：
+
+- `gateway/proactive-surface.js`：定时 tick + 确定性闸门（免打扰/新消息数/事件闸/频率/话题冷却）之后，仍在同一函数里直接调 `ctx.llm.stream` 做判断模型（最多 3 次重试）；
+- `gateway/turn-runtime.js` 的 `runProactiveTurn`：自己拼 `entry.queue`、合成伪 user 触发消息（`source:{kind:'user'}`）、`agent.followup + whenIdle` 超时竞速、`extractReply` 后合成 frame 调 `sendReply`，身份靠临时改写 `entry.turnSpeaker/dshAllowed` 再恢复；
+- `gateway/auth-flow.js` 的 `resumeAfterAuth` 等系统发起的续跑同样直接入 `entry.queue`。
+
+**P1-2 目标链路（规划中）**：
+
+```
+ProactiveScheduler（定时 + 确定性闸门，只决定「何时问一次」）
+  └─ NoticeKind('proactive') → SessionNoticeService.deliver({ entry/route, kind, summary, content, delivery:'wake'|'next-step'|'silent', dedupeKey })
+       └─ createUserMessage({ content, source:{ kind:'qq-proactive', form:'notice', summary: boundContextSummary(summary ≤ 120) } })
+            └─ wake: agent.send(msg, 'next-turn', true) / agent.steer(msg)
+               silent/next-step: agent.inject(msg) / agent.send(msg, 'next-step', false)
+                 └─ DSH 常规会话回合（同一 agent / 同一 session；主动发言策略由 systemPrompt.context 提供）
+                      └─ TurnRunner（与用户回合共用 TurnQueue / 身份上下文 / extractReply / 超时 cancel）
+                           └─ OutboundService.send(targetOf(entry), parts) → 适配器 send 帧（冻结契约不变）
+                                └─ 仅在真实出站后记录 sentTimes / topics / lastSentAt
+```
+
+约束：`source.form === 'notice'`、`source.kind !== 'user'`、summary ≤ 120 字；通知回合固定 guest 身份（拿不到 owner / 群管理权限）；空回复静默、超时/取消不残留 `pendingTurns` / `turnSpeaker` / inbox 孤儿；群 → 会话路由复用 SessionService.routeOf（含 `safeSessionId`）；删除 `ctx.llm.stream` 主动调用。P0-4 先把触发消息的 `source` 形态收到 notice，完整 notice 服务与 TurnRunner 在 P1-2 落地。
+
+### 3.10 统一出站与行内占位符（P0-2 纯新增模型 + P1-1 OutboundService，目标链路）
+
+**现状**：`gateway/plugin.js` 的 `sendReply` 只处理纯字符串（分片/气泡/markdown/引用/延迟气泡）；`tools/index.js`（`qqbot send` / `qq_draw` / `qq_sticker`）、`gateway/qq-approval.js`、`gateway/auth-flow.js`、`gateway/flow-delivery.js` 各自拼 `send` 帧或调动作，目标解析（`frame.message_type === 'group' ? group_id : user_id`）重复，主动发言还要合成伪 frame。
+
+**P1-1 目标**：新增 `gateway/outbound.js`（OutboundService）与 `message/outbound/outbox.js`（同会话串行队列）；工具 / 审批 / 授权 / 产物 / 流式 / 回合回复全部经它发送；`sendReply` 变薄包装，纯文本快路径与现行帧逐字段一致；`send_result` 按 `echo` 关联 pending，超时标 `accepted`；显式 `MessageTarget`（P0-2 的 `gateway/target.js`：`targetOfFrame/targetOfEntry`）取代合成 frame。
+
+**行内占位符语义（P0-2 模型 / P1-4 向模型开放）**：
+
+- 一条消息正文里特殊内容用**行内占位符**与文本混排——例如 `这是一条消息a[图片&表情包]这是消息a的后半段`；
+- 同一个 `send` 帧内按出现顺序还原成文本/媒体段（如 `[text, image, text]`），**绝不拆成单独一条只有图片/表情包的消息**；
+- 转义 / 未绑定占位符原样保留 / alt 降级 / `#n` 指定 / FIFO 绑定；分片（chunk）不切开占位符；引用（`reply_to`）只挂首帧；
+- 协议能力表（逐项对照冻结适配器）：onebot11 / onebot12 / satori / milky / acid-uds 在同一 `send` 帧内按序混排文本与媒体；qq-official 单帧无法交错，默认原地降级为单条（保持既有文本/媒体顺序），可选有序多帧并标 `degraded`。
+
 ## 4. 设计取舍
 
 | 决策 | 为什么 |
 | --- | --- |
 | 适配器跑独立子进程 | DSH 动态插件沙箱不提供 `fetch`/`WebSocket`；子进程能用完整 `node:*`，适配器崩溃也不带垮插件（由 `scheduleRestart` 退避重启） |
-| 零依赖手写 WS | 插件以单文件/包分发，不引 `ws`；`lib/transport/bridge/ws.mjs` 一处实现，五个适配器与测试共用 |
+| 零依赖手写 WS | 插件以单文件/包分发，不引 `ws`；`lib/transport/bridge/ws.mjs` 一处实现，六个适配器与测试共用 |
 | 中间表示沿用 OneBot 11 风格段 | 0.9 及以前的插件内核已按它写；新协议只做双向翻译，内核零改动即可接六种协议 |
 | 段数组优先、`text` 兜底 | 保留 `at`/`image`/`reply` 结构（引用回复、识图、群指令都要）；`text` 只给模型看，图片用 `[图片]` 占位 |
 | 适配器与插件走 stdio 换行 JSON | 跨平台、不占端口、可以单独手跑适配器调试（手打一行 JSON）、`echo` 天然关联请求与响应 |
@@ -511,6 +560,8 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 | 产物只扫会话自己的目录 | 共用 `QQ_msg` 根时「谁写的新文件」分不出来，共用必然串会话，所以开关打开就独占一个会话目录 |
 | 代理由阀门持有、工具只声明意图 | 工具能自己决定「不走代理」等于留了一条绕过出口管控的通道；代理串收到阀门一处，`webSearch.proxy` 改一次全局生效，也杜绝了「某个工具忘了传 proxy」的漂移（历史上三处调用方漂移成三种语义） |
 | 中间发言先出声、结论再引用 | 长任务里用户先收到「在做」，最终答案才带引用；两者走同一发送队列，顺序不会乱 |
+| 主动发言/系统回合走会话通知（P1 目标） | 现行旁路直调 LLM 会绕过系统提示/人格/工具/权限；改投 notice 进常规回合：`source.form='notice'`、summary≤120、非 `kind:'user'`，与用户回合共用队列与出站（见 3.9，规划中） |
+| 行内占位符混排（P0-2 模型 / P1-1 目标） | 一条消息正文里文本与媒体按序混排（如 `a[图片&表情包]b`），同一 `send` 帧内还原为文本/媒体段，绝不拆成只含媒体的独立消息；不能交错的协议（qq-official）默认原地降级/可配置有序多帧并标 `degraded`（见 3.10） |
 
 ## 5. 已知边界
 
@@ -538,21 +589,26 @@ lib/**/*-set.json  →  SETTINGS_FIELDS  →  GET /dsh-qq-bot/settings  →  客
 
 - 本仓库不含协议端（OneBot / Koishi / Milky 服务端 / QQ 开放平台）和 QQ 客户端。
 - 一个适配器进程对应一份连接配置（OneBot 11 反向模式可接多条链路，取第一条就绪的）；多账号未内建。
-- 消息帧与发送帧的形状是插件与适配器的唯一耦合点，改动必须同步五个适配器与 `test/`。
+- 消息帧与发送帧的形状是插件与适配器的唯一耦合点，改动必须同步六个适配器与 `test/`。
 - 配置改动分两类：连接方式（`protocol`/`mode`/各协议连接参数）变化会重启适配器；其余 volatile 字段就地生效，下一轮消息即生效。
 
-### 5.5 已知的分层倒置（**有意保留，不是待修的 bug**）
+### 5.5 已知的分层倒置与跨层边（**共 9 类，全部登记，不是待修的 bug**）
 
-第 1 节那张分层图是「概念方向」，不是 import 方向的硬约束。下面四处与图相反，都跑得通，写在这里免得下一个人以为是漏改：
+第 1 节那张分层图是「概念方向」，不是 import 方向的硬约束。实际有下面 9 类跨层边，都跑得通，写在这里免得下一个人以为是漏改：
 
-| 倒置 | 位置 | 为什么保留 |
-| --- | --- | --- |
-| **shared → valve** | `shared/http.js` import `valve/network/policy.js`（`canonicalHost` / `isNonPublicIp` / `assertPublicHost` / `pinnedLookup` / `__setNetworkHooks`） | 传输层每次发请求前都要过一遍「能不能出站」，这些判定函数是**纯函数**、无状态、不反向依赖 shared，拿过来直接用比复制一份或再抽一层更省。真要理顺，得把 `policy.js` 下沉到 `shared/`，同时 `valve/network/index.js` 再 import 回来——换来的是更纯的层次图，代价是一次大范围改动。**暂不划算。** |
-| **valve → shared** | `valve/network/index.js` import `shared/http.js`（`fetchUrlViaProxy` / `publicFetch` / `multiEngineRequest` / `webSearchPost` / `__setProxyResolver`） | 这一条是**设计本身**：阀门管策略，传输层管怎么发，方向就是「阀门调传输」。它和上一条合起来构成 `shared/http.js` ↔ `valve/network/` 的**双向依赖**——单向看都合理，合起来不成环（`policy.js` 不回指 `http.js`），所以运行时不会出问题。 |
-| **transport → message** | `transport/adapters/{onebot11,onebot12,milky,satori,qq-official / acid-uds}.mjs` 都 import `message/segments.mjs` | 适配器要把平台消息归一成**统一段**（`{type,data}`），归一逻辑只有一份、放在 `message/`。按 STAGE 顺序 transport(60) 在 message(40) 之后，方向确实反了；但 `segments.mjs` 是**无依赖的纯函数**，谁 import 都不产生状态耦合。真要理顺就把它下沉到 `shared/segments.mjs`。**暂不划算。** |
-| **tools → valve 内部实现** | `tools/index.js` 直接 import `valve/network/guard-proxy.js` 的 `createGuardProxy`（moli 的兜底校验代理） | 这是 moli 自己的内网防护，属于「moli 语义不归阀门管」的既定例外（见 4. 设计取舍）。要收进 `traffic.createGuardProxy` 只需改一行，但那样 `ensureGuardProxy` 这个模块级单例就得跟着拿到阀门实例，改动面比收益大。 |
+| # | 跨层边 | 位置 | 为什么保留 / 现状 |
+| --- | --- | --- | --- |
+| 1 | **shared → valve** | `shared/http.js` import `valve/network/policy.js`（`canonicalHost` / `isNonPublicIp` / `assertPublicHost` / `pinnedLookup` / `__setNetworkHooks`） | 传输层每次发请求前都要过一遍「能不能出站」，这些判定函数是**纯函数**、无状态、不反向依赖 shared，拿过来直接用比复制一份或再抽一层更省。真要理顺，得把 `policy.js` 下沉到 `shared/`，同时 `valve/network/index.js` 再 import 回来——换来的是更纯的层次图，代价是一次大范围改动。**暂不划算。** |
+| 2 | **valve → shared** | `valve/network/index.js` import `shared/http.js`（`fetchUrlViaProxy` / `publicFetch` / `multiEngineRequest` / `webSearchPost` / `__setProxyResolver`） | 这一条是**设计本身**：阀门管策略，传输层管怎么发，方向就是「阀门调传输」。它和第 1 条合起来构成 `shared/http.js` ↔ `valve/network/` 的**双向依赖**——单向看都合理，合起来不成环（`policy.js` 不回指 `http.js`），所以运行时不会出问题。 |
+| 3 | **transport → message** | `transport/adapters/{onebot11,onebot12,milky,satori,qq-official / acid-uds}.mjs` 都 import `message/segments.mjs` | 适配器要把平台消息归一成**统一段**（`{type,data}`），归一逻辑只有一份、放在 `message/`。按 STAGE 顺序 transport(60) 在 message(40) 之后，方向确实反了；但 `segments.mjs` 是**无依赖的纯函数**，谁 import 都不产生状态耦合。真要理顺就把它下沉到 `shared/segments.mjs`。**暂不划算。**（该文件属冻结区，既有导出必须保持兼容。） |
+| 4 | **tools → valve 内部实现** | `tools/index.js` import `valve/network/guard-proxy.js`（moli 的兜底校验代理）以及 `valve/security/history-auth.js`、`valve/security/owner-settings.js` | guard-proxy 是「moli 语义不归阀门管」的既定例外（见 §4）；history-auth / owner-settings 是工具执行时直接复用的纯判定函数（历史鉴权、拥有者调用检查），不持有阀门状态，收进门面反而多一层转发。 |
+| 5 | **tools → gateway / api / session / config** | `tools/index.js` → `gateway/commands.js`（`flowReasonZh`）、`api/group-admin.js`（`resolveTargetAuthority`）、`api/group-actions.js`（动作表）、`session/proactive.js`（`pickStickerSendStyle`）、`session/workspace.js`（`sessionWorkdir`）、`config.js`（`describeError`）；`tools/imgsearch.js` → `session/workspace.js` | 工具层复用上层的**纯函数/动作表**（命令帮助文案、群动作唯一表、错误描述、工作区路径），只读无状态；`config.js` 的 `describeError` 是统一错误格式化入口。方向虽反，但没有状态环。 |
+| 6 | **session → gateway** | `session/manager.js` → `gateway/turn-text.js`（`idValue`） | 会话层要把协议 id 归一，借的是无状态纯函数 `idValue`；后面拆分时把 `idValue` 下沉到 `shared/` 即可消除。 |
+| 7 | **config → tools** | `config.js` → `tools/websearch.js`（`SEARCH_DEFAULT_ORDER` / `SEARCH_ORDER_MAX` / `SEARCH_PER_QUERY_MAX` / `BACKEND_LABELS`） | 搜索排序常量住在搜索实现里，配置 schema 只是引用它们；要理顺就把常量移到 `config/constants.js` 或 `tools/websearch-constants.js`。 |
+| 8 | **valve/security → tools** | `valve/security/totp-cli.mjs` → `tools/qr.js`（借用二维码编码器打印终端二维码） | CLI 只读借用零依赖二维码编码器（`qr.js` 无状态、不依赖插件内部），复制一份反而要维护两份编码器。 |
+| 9 | **gateway → tools 实现回注** | `gateway/plugin.js` import `tools/{websearch,imgsearch,moli,index,sticker-gate,sticker}.js` 六个工具实现文件，把实现函数作为 deps 传给 `createTools` | 这是目前最重的一处双向耦合（网关知道工具内部实现、工具又回注 `createTools`）。P1-5 拆巨型文件时把工具注册表与服务依赖收口，`plugin.js` 只保留 composition root。 |
 
-判断标准：**这些倒置都只跨「无状态纯函数」或「明确的单向调用」，没有形成状态环**。哪天其中一条开始持有状态或回指上层，就必须当场拆开，别再往这张表里加。
+判断标准：**这些跨层边都只跨「无状态纯函数」或「明确的单向调用」，没有形成状态环**。哪天其中一条开始持有状态或回指上层，就必须当场拆开，别再往这张表里加。
 
 ### 5.6 门面的「薄包装」现状
 

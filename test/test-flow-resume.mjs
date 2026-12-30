@@ -15,7 +15,8 @@
 import { readFileSync } from 'node:fs';
 import { createTurnRuntime } from '../lib/gateway/turn-runtime.js';
 import { createAuthFlow } from '../lib/gateway/auth-flow.js';
-import { buildPersonaHint } from '../lib/gateway/turn-text.js';
+import { buildPersonaHint, sanitizeDisplayName, summarizeTurnReason } from '../lib/gateway/turn-text.js';
+import { qqMsgRootSync } from '../lib/session/workspace.js';
 
 let pass = 0;
 let fail = 0;
@@ -211,6 +212,71 @@ console.log('6c. 人格段：同一套 attachAgentSection，排在风格之前')
 
   const noService = { ctx: { get: () => undefined } };
   check('没有 systemPrompt 服务时返回 false，由首轮消息兜底', runtime.ensurePersonaSection(noService) === false);
+}
+
+console.log('4. 行为：授权续跑真的驱动真实 turn-runtime 的 runTurn（不再只看接线源码）');
+{
+  // 前面第 2 节读源码对账 turnRuntime.* 属性；这里改用真实工厂产物 + 真实 auth-flow
+  // 跑一遍「pending → resumeAfterAuth → runTurn → 提取回复 → sendReply」的完整行为链。
+  // 接线如果断了（例如 plugin 没把 runTurn 交给 auth-flow），这里会拿不到回复并记错。
+  const messages = [];
+  const replies = [];
+  const agent = {
+    ctx: { get: () => undefined },
+    session: { deriveMessages: () => messages.slice() },
+    followup(message) {
+      messages.push({ id: message.id, role: 'user', content: message.content });
+      messages.push({ id: 'assistant-after-resume', role: 'assistant', content: [{ type: 'text', text: '已经重新执行了被拦下的工具' }] });
+    },
+    whenIdle: async () => {},
+  };
+  const entry = { queue: Promise.resolve(), generation: 11, turns: 0, sessionId: 'flow-resume-behavior', agent };
+  const state2 = { flow: { resume: null, active: '' }, stats: { errors: 0, replies: 0 } };
+  const runtime = createTurnRuntime(new Proxy({
+    TAG: '[test] ',
+    getConfig: () => ({
+      verbose: false,
+      perChatSession: true,
+      protocol: 'onebot11',
+      protocols: {},
+      persona: { enabled: false, name: '', text: '' },
+      reply: { maxChars: 1000, stylePrompt: '', firstTurnHint: '', imageHint: '', ackAfterMs: 0, ackText: '', interim: false, contextHeader: true },
+      proactive: {},
+      auth: { owners: ['1'] },
+    }),
+    getState: () => state2,
+    ctx: { timeout: (fn, ms) => { const t = setTimeout(fn, ms); if (typeof t.unref === 'function') t.unref(); return () => clearTimeout(t); } },
+    describeError: (error) => String(error && error.message ? error.message : error),
+    sendReply: (frame, text, quote) => replies.push({ frame, text, quote }),
+    adminApi: { TIER_LABEL: {}, resolveAuthority: async () => ({ tier: 'owner', owner: true, sources: [] }) },
+    describeImages: async () => ({ error: '', ownNames: [], replyNames: [], paths: [], descriptions: [], imageBlocks: [] }),
+    buildPersonaHint,
+    sanitizeDisplayName,
+    summarizeTurnReason,
+    streamBridge: { push() {}, end: async () => null },
+    uid: () => 'qqmsg-behavior-1',
+    qqMsgRootSync,
+  }, { get: (target, key) => (key in target ? target[key] : () => undefined) }));
+
+  const flowDeps = new Proxy({
+    TAG: '[test] ',
+    getState: () => state2,
+    getConfig: () => ({ admin: { prefix: '/' }, auth: { owners: ['1'], superAdmins: [], grantTtlMinutes: 60 }, flow: { enabled: true } }),
+    describeError: (error) => String(error && error.message ? error.message : error),
+    getRunTurn: () => runtime.runTurn,
+    getDeliverFlowArtifacts: () => () => Promise.resolve(),
+  }, { get: (target, key) => (key in target ? target[key] : () => undefined) });
+  const flow = createAuthFlow(flowDeps);
+  const frame = { message_type: 'group', group_id: '123', user_id: '1' };
+  state2.flow.resume = { entry, frame, speaker: null };
+  flow.resumeAfterAuth();
+  await entry.queue;
+
+  check('真实 runtime：续跑真的跑了 runTurn 并把回复发出去', replies.length === 1 && replies[0].frame === frame && replies[0].text === '已经重新执行了被拦下的工具', JSON.stringify(replies));
+  check('回复不附带引用（续跑回合 quoteReply=false）', replies[0] && replies[0].quote === false);
+  check('喂给 agent 的提示词要求直接重试工具', messages.length === 2 && messages[0].role === 'user' && messages[0].content[0].text.includes('已完成流程授权') && messages[0].content[0].text.includes('不要重复申请授权'), messages[0] && messages[0].content[0].text);
+  check('回合记账：turns 递增、dshAllowed=true、统计 replies=1', entry.turns === 1 && entry.dshAllowed === true && state2.stats.replies === 1, JSON.stringify({ turns: entry.turns, dshAllowed: entry.dshAllowed, stats: state2.stats }));
+  check('续跑流程无错误且 resume 用完即清', state2.stats.errors === 0 && state2.flow.resume === null);
 }
 
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');

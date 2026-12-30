@@ -11,6 +11,7 @@
 import { readFileSync } from 'node:fs';
 import { createProactiveSurface } from '../lib/gateway/proactive-surface.js';
 import { createHostPersonaReader, pickPersonaText, HOST_PERSONA_SECTION } from '../lib/gateway/host-persona.js';
+import { boundNoticeSummary } from '../lib/gateway/turn-runtime.js';
 
 let pass = 0;
 let fail = 0;
@@ -140,6 +141,110 @@ console.log('\n7. 主动发言不再拼表情包：正文与配图都归 agent �
   check('qq_sticker 描述里要求主动调一次', /先调一次 action="send"/.test(toolsSrc), '');
   check('描述里说明发不发由闸门决定', /发不发由闸门/.test(toolsSrc), '');
   check('描述里限制一次一张', /一次最多一张，别刷屏/.test(toolsSrc), '');
+}
+
+console.log('\n8. 主动发言 trigger 的 source 形态：会话通知（notice），不冒充用户');
+{
+  const turnRuntimeSrc = readFileSync(new URL('../lib/gateway/turn-runtime.js', import.meta.url), 'utf8');
+  const bodyStart = turnRuntimeSrc.indexOf('async function runProactiveTurnBody(');
+  const bodyEnd = turnRuntimeSrc.indexOf('return { acceptMessage, scheduleImageSweep', bodyStart);
+  const body = bodyStart < 0 || bodyEnd < 0 ? '' : turnRuntimeSrc.slice(bodyStart, bodyEnd);
+  const triggerMatch = /const trigger\s*=\s*\{([\s\S]*?)\n\s*\};/.exec(body);
+  const triggerBlock = triggerMatch === null ? '' : triggerMatch[1];
+  check('找得到主动发言 trigger 构造', triggerBlock !== '', '');
+  check('主动发言 trigger 的 source.kind 是 qq-proactive', /kind:\s*'qq-proactive'/.test(triggerBlock), triggerBlock.slice(0, 240));
+  check('主动发言 trigger 的 source.form 是 notice 且带 summary',
+    /form:\s*'notice'/.test(triggerBlock) && /\bsummary\s*:/.test(triggerBlock), triggerBlock.slice(0, 240));
+  check('主动发言 trigger 不再用 kind:user 冒充用户', !/kind:\s*'user'/.test(triggerBlock), triggerBlock.slice(0, 240));
+  // summary 上限与宿主 CONTRACT 同口径：≤120 字，超长截到 119 + 省略号；不超长原样保留。
+  const longSummary = '主动发言：' + '长话题'.repeat(60);
+  const bounded = boundNoticeSummary(longSummary);
+  check('notice summary 超长截断到 120 字并以省略号收尾',
+    bounded.length === 120 && bounded.endsWith('…') && bounded.startsWith('主动发言：长话题'),
+    String(bounded.length) + ' / ' + JSON.stringify(bounded.slice(-6)));
+  check('notice summary 不超过 120 字时保持原样', boundNoticeSummary('主动发言：接一句') === '主动发言：接一句');
+}
+
+console.log('\n9. 行为：一次真实 tick 吃掉 getSessionApi 与 runProactiveTurn 两个依赖');
+{
+  // 第 1/2 节读源码核对键名；这里让 surface 真跑一次判定 → 触发回合：
+  // 取历史 → 调模型出决策 → 通过 getSessionApi().getEntry 取到群会话 → 调 runProactiveTurn。
+  // 两个依赖任何一个键名接错，这里都拿不到「已发言」的结果。
+  const sessionCalls = [];
+  const turnCalls = [];
+  let streamCalls = 0;
+  const entry = { agent: { options: { provider: 'p', model: 'm' } } };
+  const nowSec = Math.floor(Date.now() / 1000);
+  const state = {
+    connected: true,
+    stopping: false,
+    convos: new Map(),
+    proactive: { timer: null, warned: '', banner: '', groups: new Map(), selfId: null },
+    stats: {},
+  };
+  const cfg = {
+    proactive: {
+      enabled: true,
+      groups: ['123'],
+      provider: 'test-provider',
+      model: 'test-model',
+      minNewMessages: 1,
+      eventGuard: false,
+      maxPerHour: 0,
+      maxPerDay: 0,
+      minGapMinutes: 0,
+      topicCooldownMinutes: 120,
+      windowMessages: 10,
+      maxChars: 80,
+      verbose: false,
+      dryRun: false,
+    },
+    auth: { owners: ['1'], ownerPreset: '', guestPreset: '' },
+    perChatSession: true,
+    agentPreset: '',
+    session: { fixedName: false },
+    persona: {},
+  };
+  const surface = createProactiveSurface({
+    TAG: '[test] ',
+    getConfig: () => cfg,
+    getState: () => state,
+    ctx: {
+      timeout: (fn, ms) => { const t = setTimeout(fn, ms); if (typeof t.unref === 'function') t.unref(); return () => clearTimeout(t); },
+      llm: {
+        stream: async function* () {
+          streamCalls += 1;
+          yield { type: 'text-delta', text: '{"speak": true, "topic": "天气"}' };
+        },
+      },
+    },
+    describeError: (error) => String(error && error.message ? error.message : error),
+    callAdapterAction: async (action) => {
+      if (action === 'get_login_info') return { ok: true, data: { user_id: 999 } };
+      if (action === 'get_group_msg_history') {
+        return {
+          ok: true,
+          data: {
+            messages: [
+              { message_id: 1, time: nowSec, user_id: '111', sender: { nickname: '甲' }, message: [{ type: 'text', data: { text: '今天天气真不错，大家要出去玩吗' } }] },
+              { message_id: 2, time: nowSec + 1, user_id: '222', sender: { nickname: '乙' }, message: [{ type: 'text', data: { text: '我也觉得今天天气不错，想去公园' } }] },
+            ],
+          },
+        };
+      }
+      return { ok: true, data: {} };
+    },
+    getSessionApi: () => ({
+      getEntry: async (...args) => { sessionCalls.push(args); return entry; },
+    }),
+    runProactiveTurn: async (options) => { turnCalls.push(options); return { ok: true, text: '主动发言内容', reason: '' }; },
+  });
+  const result = await surface.runProactiveTickFor('123');
+  check('tick 返回已发言结果', result.ok === true && result.sent === true && result.text === '主动发言内容', JSON.stringify(result));
+  check('判模型只调一次且拿到了会话模型来源', streamCalls === 1, 'streamCalls=' + String(streamCalls));
+  check('getSessionApi().getEntry 被真实调用（群会话键/会话 id 正确）', sessionCalls.length === 1 && sessionCalls[0][0] === 'group-123' && sessionCalls[0][1] === 'qqbot-group-123', JSON.stringify(sessionCalls));
+  check('runProactiveTurn 收到 entry 与群号/话题', turnCalls.length === 1 && turnCalls[0].entry === entry && turnCalls[0].groupId === '123' && turnCalls[0].topic === '天气', JSON.stringify(turnCalls.map((c) => ({ groupId: c.groupId, topic: c.topic }))));
+  check('发言后群状态记账（lastSentText / sentTimes）', state.proactive.groups.get('123').lastSentText === '主动发言内容' && state.proactive.groups.get('123').sentTimes.length === 1, JSON.stringify(state.proactive.groups.get('123')));
 }
 
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');

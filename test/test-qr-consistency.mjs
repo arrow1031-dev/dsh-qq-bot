@@ -75,5 +75,68 @@ if (clientEncode !== null) {
   check('超长内容两边都拒绝', serverThrows && clientThrows, serverThrows + '/' + clientThrows);
 }
 
+console.log('\n3. 行为：真实客户端 bundle 仍能经 __ModuleLoader__ 加载并注册配置区');
+{
+  // 第 1/2 节为了逐位比对矩阵，把 QR_BUNDLE 区块从源码里抽出来求值；这里补一条不依赖切片的行为：
+  // 整份 bundle 按它真实的模块契约加载（window.__ModuleLoader__.load），factory 产出插件、
+  // apply 注册到 plugins.bundle.config——确认二维码区块仍活在一个可加载的客户端模块里。
+  const pkgName = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).name;
+  let registration = null;
+  const savedWindow = globalThis.window;
+  globalThis.window = { __ModuleLoader__: { load(def) { registration = def; } } };
+  let importError = '';
+  try {
+    await import(new URL('../lib/client/settings.js', import.meta.url).href + '?qr-consistency=' + Date.now());
+  } catch (error) {
+    importError = String(error && error.message ? error.message : error);
+  } finally {
+    globalThis.window = savedWindow;
+  }
+  check('bundle 经真实模块加载器注册且模块 id 等于包名',
+    importError === '' && registration !== null && registration.id === pkgName,
+    importError === '' ? String(registration && registration.id) : importError);
+
+  const reactStub = {
+    createElement: () => null,
+    useState: (initial) => [typeof initial === 'function' ? initial() : initial, () => {}],
+    useEffect: () => {},
+    useCallback: (fn) => fn,
+    useMemo: (fn) => fn(),
+    useRef: (value) => ({ current: value }),
+    Fragment: 'Fragment',
+  };
+  let plugin = null;
+  let factoryError = '';
+  try {
+    plugin = registration.factory((spec) => {
+      if (spec === 'react') return reactStub;
+      throw new Error('未预期的外部依赖: ' + spec);
+    });
+  } catch (error) {
+    factoryError = String(error && error.message ? error.message : error);
+  }
+  check('factory 返回插件对象（name/inject/apply）',
+    factoryError === '' && plugin !== null && typeof plugin.name === 'string' && typeof plugin.apply === 'function' && Array.isArray(plugin.inject),
+    factoryError || String(plugin && typeof plugin.name));
+
+  let registered = null;
+  let applyError = '';
+  try {
+    plugin.apply({
+      slots: {
+        inject(name, callback) { return callback(); },
+        register(options, component) { registered = { options, component }; return () => {}; },
+      },
+      get: () => undefined,
+      remote: { settings: {}, session: {}, models: {}, pluginManager: {} },
+    });
+  } catch (error) {
+    applyError = String(error && error.message ? error.message : error);
+  }
+  check('apply 注册了 plugins.bundle.config 配置区插槽组件',
+    applyError === '' && registered !== null && registered.options && registered.options.name === 'plugins.bundle.config' && typeof registered.component === 'function',
+    applyError || JSON.stringify(registered && registered.options && registered.options.name));
+}
+
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');
 if (fail > 0) process.exitCode = 1;

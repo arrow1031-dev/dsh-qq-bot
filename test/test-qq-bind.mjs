@@ -86,7 +86,7 @@ console.log('\n5. 路由：状态 JSON + refresh 方法限制');
   const fakeWebServer = { register: (route) => { handlers[route.path] = route.handler; return () => {}; } };
   const { connect } = makeFakeConnect();
   const bind = createQqBind({ connect, onCredentials: () => {} });
-  const reg = registerBindRoutes({ webServer: fakeWebServer, bind, boundAppId: () => '102000001' });
+  const reg = registerBindRoutes({ webServer: fakeWebServer, bind, boundAppId: () => '102000001', guard: () => true });
   check('两条路由都注册了', reg.ok === true && typeof handlers[BIND_STATE_PATH] === 'function' && typeof handlers[BIND_REFRESH_PATH] === 'function');
   const replies = [];
   const fakeRes = { writeHead: (status, headers) => { replies.push({ status, headers }); }, end: (body) => { replies[replies.length - 1].body = body; } };

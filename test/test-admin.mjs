@@ -85,7 +85,10 @@ function fakeAgent(sessionId) {
   let busy = false;
   const agent = {
     id: sessionId, guards: [],
-    ctx: { tools: { guard(fn) { agent.guards.push(fn); return () => { const i = agent.guards.indexOf(fn); if (i >= 0) agent.guards.splice(i, 1); }; } } },
+    ctx: {
+      tools: { guard(fn) { agent.guards.push(fn); return () => { const i = agent.guards.indexOf(fn); if (i >= 0) agent.guards.splice(i, 1); }; } },
+      get(name) { return name === 'tools' ? agent.ctx.tools : undefined; },
+    },
     status: 'idle',
     session: {
       get seq() { return messages.length; },
