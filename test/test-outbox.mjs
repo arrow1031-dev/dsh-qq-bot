@@ -3,7 +3,7 @@
  * 统一出站层（outbox + OutboundService）自测：`node test/test-outbox.mjs`
  *
  * 守的是：echo 回执关联、超时/适配器退出标 accepted、action 帧、actionFirst 私聊回退、
- * 同会话串行队列、累积延迟（scheduledDelayMs）调度、显式 [切] 分条、同步发卡路径、
+ * 同会话串行队列、累积延迟（scheduledDelayMs）调度、显式 [/br/] 分条、同步发卡路径、
  * 以及 OutboundService 门面的快路径帧字段等价。
  */
 import { createOutbox } from '../lib/message/outbound/outbox.js';
@@ -174,19 +174,19 @@ console.log('\n7. 同会话串行队列 + 累积延迟调度（scheduledDelayMs�
 {
   const cfgGap = { protocol: 'onebot11', reply: { maxChars: 1200, bubbleSplit: false, officialMarkdown: true, bubbleGapMinMs: 100, bubbleGapMaxMs: 100 } };
   const fake = makeFake({ config: cfgGap });
-  const env = createOutboundMessage({ to: { kind: 'group', id: '1' }, text: '一[切]\n二[切]\n三' });
+  const env = createOutboundMessage({ to: { kind: 'group', id: '1' }, text: '一[/br/]\n二[/br/]\n三' });
   const res = await fake.outbox.deliver(env);
-  check('[切] 拆成 3 条 send 帧且顺序正确', fake.state.sent.length === 3 && fake.state.sent.map((f) => f.text).join('|') === '一|二|三' && res.status === 'delivered');
+  check('[/br/] 拆成 3 条 send 帧且顺序正确', fake.state.sent.length === 3 && fake.state.sent.map((f) => f.text).join('|') === '一|二|三' && res.status === 'delivered');
   check('累积延迟按剩余时间等待（100ms + 余下 100ms，不重复等 200ms）', json(fake.state.sleeps) === json([100, 100]), json(fake.state.sleeps));
   check('每帧独立 echo 序号', fake.state.sent.map((f) => f.echo).join(',') === ['0', '1', '2'].map((n) => 'qqo-' + env.id + '-' + n).join(','));
 
   const cfgZero = { protocol: 'onebot11', reply: { maxChars: 1200, bubbleSplit: false, officialMarkdown: true, bubbleGapMinMs: 0, bubbleGapMaxMs: 0 } };
   const zero = makeFake({ config: cfgZero });
-  await zero.outbox.deliver(createOutboundMessage({ to: { kind: 'group', id: '1' }, text: '一[切]\n二' }));
+  await zero.outbox.deliver(createOutboundMessage({ to: { kind: 'group', id: '1' }, text: '一[/br/]\n二' }));
   check('gap=0 时不等待', zero.state.sleeps.length === 0 && zero.state.sent.length === 2);
 
   const serial = makeFake({ config: cfgGap });
-  const envA = createOutboundMessage({ to: { kind: 'group', id: '9' }, text: 'A1[切]\nA2' });
+  const envA = createOutboundMessage({ to: { kind: 'group', id: '9' }, text: 'A1[/br/]\nA2' });
   const envB = createOutboundMessage({ to: { kind: 'group', id: '9' }, text: 'B1' });
   const [r1, r2] = await Promise.all([serial.outbox.deliver(envA), serial.outbox.deliver(envB)]);
   check('同会话并发投递按队列严格串行（envA 两条都在 envB 之前）', r1.ok === true && r2.ok === true && serial.state.sent.map((f) => f.text).join('|') === 'A1|A2|B1', json(serial.state.sent.map((f) => f.text)));
@@ -269,8 +269,8 @@ console.log('\n10. OutboundService 门面：sendReply 快路径 / send / upload 
 
   const gapCfg = { protocol: 'onebot11', reply: { maxChars: 1200, bubbleSplit: false, bubbleGapMinMs: 100, bubbleGapMaxMs: 100 } };
   const splitFake = makeFake({ config: gapCfg });
-  const splitRes = await splitFake.outbound.send({ kind: 'group', id: '1' }, '甲[切]\n乙');
-  check('send 文本里的行末 [切] 由 outbox 串行分条并延迟', splitRes.ok === true && splitFake.state.sent.length === 2 && splitFake.state.sent.map((f) => f.text).join('|') === '甲|乙' && json(splitFake.state.sleeps) === json([100]), json(splitFake.state.sleeps));
+  const splitRes = await splitFake.outbound.send({ kind: 'group', id: '1' }, '甲[/br/]\n乙');
+  check('send 文本里的行末 [/br/] 由 outbox 串行分条并延迟', splitRes.ok === true && splitFake.state.sent.length === 2 && splitFake.state.sent.map((f) => f.text).join('|') === '甲|乙' && json(splitFake.state.sleeps) === json([100]), json(splitFake.state.sleeps));
 
   const upFake = makeFake({ config: { protocol: 'qq-official', reply: {} }, callAction: async () => ({ ok: true, data: { message_id: 'UP-1' } }) });
   const up = await upFake.outbound.upload({ kind: 'group', id: 'g-openid' }, '/tmp/report.zip', 'report.zip', { timeoutMs: 120000 });
@@ -285,8 +285,8 @@ console.log('\n10. OutboundService 门面：sendReply 快路径 / send / upload 
   check('stream done=true 收尾帧', s2.ok === true && streamFake.state.sent[1].done === true);
   const sGroup = await streamFake.outbound.stream({ messageType: 'group', targetId: 'g1', msgId: 'm1', text: 'hi', done: true });
   check('群聊不走 stream（返回不适用且不写帧）', sGroup.ok === false && String(sGroup.error).includes('stream 不适用') && streamFake.state.sent.length === 2);
-  const sSplit = await streamFake.outbound.stream({ messageType: 'private', targetId: 'u1', msgId: 'm1', text: '甲[切]\n乙', done: true });
-  check('含 [切] 的文本不走 stream（返回不适用，由调用方改走 sendReply）', sSplit.ok === false && String(sSplit.error).includes('stream 不适用') && streamFake.state.sent.length === 2);
+  const sSplit = await streamFake.outbound.stream({ messageType: 'private', targetId: 'u1', msgId: 'm1', text: '甲[/br/]\n乙', done: true });
+  check('含 [/br/] 的文本不走 stream（返回不适用，由调用方改走 sendReply）', sSplit.ok === false && String(sSplit.error).includes('stream 不适用') && streamFake.state.sent.length === 2);
   const onebotFake = makeFake();
   const sOne = await onebotFake.outbound.stream({ messageType: 'private', targetId: 'u1', msgId: 'm1', text: 'hi', done: true });
   check('非官方协议不走 stream', sOne.ok === false && String(sOne.error).includes('stream 不适用') && onebotFake.state.sent.length === 0);

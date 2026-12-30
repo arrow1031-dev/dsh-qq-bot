@@ -4,7 +4,11 @@
  *   node test/test-vision-service.mjs
  */
 import { createVision } from '../lib/gateway/vision.js';
+import { createStorage } from '../lib/shared/storage.js';
 import { __setNetworkHooks } from '../lib/valve/network/policy.js';
+import { existsSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 
 let pass = 0;
 let fail = 0;
@@ -14,8 +18,10 @@ function check(name, ok, detail = '') {
 }
 const json = (v) => JSON.stringify(v);
 
-const makeVision = (cfg, ctx) => createVision({ TAG: '[test] ', getConfig: () => cfg, ctx, describeError: (e) => String(e) });
-const imgEntry = (provider = 'conv-p', model = 'conv-m') => ({ agent: { model: { current: () => ({ provider, model }) }, options: { provider, model } } });
+const visionTmpRoot = mkdtempSync(join(tmpdir(), 'qq-vision-test-'));
+const visionStorage = createStorage({ rootSync: () => visionTmpRoot });
+const makeVision = (cfg, ctx) => createVision({ TAG: '[test] ', getConfig: () => cfg, ctx, describeError: (e) => String(e), storage: visionStorage });
+const imgEntry = (provider = 'conv-p', model = 'conv-m') => ({ sessionId: 'qqbot-group-1', agent: { model: { current: () => ({ provider, model }) }, options: { provider, model } } });
 const pngBody = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4]);
 
 console.log('1. resolveVisionRoute：显式配置优先，缺项补会话当前模型（model.current → options）');
@@ -56,6 +62,13 @@ console.log('\n2. describeHistoryImages：与识图同一条路由 + askVision �
     check('路由与会话模型同源（model.current 投影）', llmCalls.some((c) => c.kind === 'resolve' && c.provider === 'proj-p' && c.model === 'proj-m')
       && llmCalls.some((c) => c.kind === 'stream' && c.provider === 'proj-p' && c.model === 'proj-m'), json(llmCalls));
     check('图片经 attachments.saveImage 注册（与 describeImages 同路）', saved.length === 1 && saved[0].mediaType === 'image/png');
+    const histCacheDir = visionStorage.imageCacheDir('qqbot-group-1');
+    const histCacheFiles = existsSync(histCacheDir) ? readdirSync(histCacheDir) : [];
+    check('下载的原图写入本会话 qq-images 缓存并返回 path',
+      typeof out[0].path === 'string' && out[0].path.startsWith(histCacheDir) && histCacheFiles.length === 1 && existsSync(out[0].path),
+      json({ out: out[0], histCacheFiles }));
+    await visionStorage.removeTree(histCacheDir);
+    check('回合结算删除会话缓存目录会连带清掉历史图片', existsSync(out[0].path) === false);
 
     // 显式 vision.provider/model 覆盖会话模型
     llmCalls.length = 0;
@@ -113,6 +126,7 @@ console.log('\n2. describeHistoryImages：与识图同一条路由 + askVision �
   }
 }
 
+rmSync(visionTmpRoot, { recursive: true, force: true });
 console.log('\n' + pass + '/' + (pass + fail) + ' 项通过');
 if (fail > 0) { console.log('VisionService 自测失败'); process.exit(1); }
 console.log('VisionService 自测通过');

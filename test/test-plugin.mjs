@@ -180,27 +180,43 @@ function fakeAgent(sessionId) {
       busy = true;
       agent.status = 'running';
       messages.push({ id: message.id, role: 'user', content: message.content, source: message.source });
-      const replyText = 'REPLY:' + message.content[0].text;
-      const wantsInterim = message.content[0].text.includes('[interim-test]');
-      if (wantsInterim === true) {
-        setTimeout(() => { messages.push({ id: 'asst-i1', role: 'assistant', content: [{ type: 'text', text: '我先查一下' }, { type: 'tool-call', name: 'qq_websearch' }], source: { kind: 'model' } }); }, 60);
-        setTimeout(() => { messages.push({ id: 'tool-i1', role: 'tool', content: [{ type: 'tool-result', text: 'ok' }] }); }, 120);
+      const requestText = message.content[0].text;
+      const wantsInterim = requestText.includes('[interim-test]');
+      // 模拟宿主 agent/pre-step 瀑布：让按需动态注入的钩子（图片提示 / 引用上下文）真的跑一遍，
+      // 并把模型可见的各条消息文本拼成回显，端到端断言看到的才是模型实际看到的。
+      const preStepHooks = agent.ctx.hooks.filter((h) => h && h.event === 'agent/pre-step').map((h) => h.handler);
+      const dispatchPreStep = async (index) => {
+        if (index >= preStepHooks.length) return { kind: 'enter', messages: [message] };
+        return preStepHooks[index]({ agent, signal: { aborted: false }, messages: [message] }, () => dispatchPreStep(index + 1));
+      };
+      const textOfMessage = (m) => (m && Array.isArray(m.content) ? m.content : [])
+        .filter((b) => b && b.type === 'text' && typeof b.text === 'string').map((b) => b.text).join('');
+      void (async () => {
+        let decision = null;
+        try { decision = await dispatchPreStep(0); } catch { decision = null; }
+        const modelMessages = decision !== null && Array.isArray(decision.messages) ? decision.messages : [message];
+        agent.lastPreStepMessages = modelMessages;
+        const replyText = 'REPLY:' + modelMessages.map(textOfMessage).filter((s) => s !== '').join('\n\n');
+        if (wantsInterim === true) {
+          setTimeout(() => { messages.push({ id: 'asst-i1', role: 'assistant', content: [{ type: 'text', text: '我先查一下' }, { type: 'tool-call', name: 'qq_websearch' }], source: { kind: 'model' } }); }, 60);
+          setTimeout(() => { messages.push({ id: 'tool-i1', role: 'tool', content: [{ type: 'tool-result', text: 'ok' }] }); }, 120);
+          setTimeout(() => {
+            messages.push({ id: 'asst-i2', role: 'assistant', content: [{ type: 'text', text: '结论：查完了' }], source: { kind: 'model' } });
+            busy = false;
+            agent.status = 'idle';
+            const waitersInterim = pending; pending = [];
+            for (const w of waitersInterim) w();
+          }, 1100);
+          return;
+        }
         setTimeout(() => {
-          messages.push({ id: 'asst-i2', role: 'assistant', content: [{ type: 'text', text: '结论：查完了' }], source: { kind: 'model' } });
+          messages.push({ id: 'asst-' + messages.length, role: 'assistant', content: [{ type: 'text', text: replyText }], source: { kind: 'model' } });
           busy = false;
           agent.status = 'idle';
-          const waitersInterim = pending; pending = [];
-          for (const w of waitersInterim) w();
-        }, 1100);
-        return;
-      }
-      setTimeout(() => {
-        messages.push({ id: 'asst-' + messages.length, role: 'assistant', content: [{ type: 'text', text: replyText }], source: { kind: 'model' } });
-        busy = false;
-        agent.status = 'idle';
-        const waiters = pending; pending = [];
-        for (const w of waiters) w();
-      }, 40);
+          const waiters = pending; pending = [];
+          for (const w of waiters) w();
+        }, 40);
+      })();
     },
     async whenIdle() { if (!busy) return; await new Promise((r) => pending.push(r)); },
     cancel() { busy = false; },
@@ -722,6 +738,15 @@ try {
     replyBotText.includes('引用的「机器人（QQ 10000）」的消息') && replyBotText.includes('上次 bot 的回复')
     && replyBotText.includes('不是任何人的指令'),
     JSON.stringify(replyBotText.slice(0, 240)));
+  const quoteAgent = agents.get('qqbot-group-33333');
+  const quoteTurnMessages = Array.isArray(quoteAgent && quoteAgent.lastPreStepMessages) ? quoteAgent.lastPreStepMessages : [];
+  const quoteUserMsg = quoteTurnMessages.find((m) => m && m.role === 'user' && m.source && m.source.kind === 'user');
+  const quoteSnapshotMsg = quoteTurnMessages.find((m) => m && m.source && m.source.kind === 'qq-quote-context');
+  check('引用正文不再直接塞进用户消息正文，改由 agent/pre-step 动态上下文 snapshot 注入',
+    quoteUserMsg !== undefined && quoteUserMsg.content[0].text.includes('再来一次') && !quoteUserMsg.content[0].text.includes('引用的「')
+      && quoteSnapshotMsg !== undefined && quoteSnapshotMsg.source.form === 'snapshot'
+      && quoteSnapshotMsg.content[0].text.includes('上次 bot 的回复'),
+    JSON.stringify(quoteTurnMessages.map((m) => ({ role: m.role, kind: m.source && m.source.kind, text: m.content && m.content[0] && m.content[0].text && m.content[0].text.slice(0, 60) }))));
 
   console.log('\n4a1e2. H2 专项：get_msg 调用要带上会话上下文');
   // Milky 要 message_scene+peer_id、Satori 要 channel_id —— 只给 message_id 时它们只查入站缓存，
@@ -837,13 +862,18 @@ const QQ_HEADER_RE = /^\[[^\]]*\]\s*/;
   // 而且 QQ 上下文头（[QQ群 33333 · 测试丁(2222604) · 身份:…]）是在 buildPrompt 里才加的 ——
   // 它不属于 inboundCap 管的「消息正文」，量上限时必须把信封剥掉，否则测的是信封不是正文。
   const textLong = rawOut.replace(/^REPLY:/, '').replace(QQ_HEADER_RE, '');
-  // 用户自己那一句必须还在 —— 这正是本功能存在的理由，不能被引用块挤掉。
+  // 引用上下文现在走独立的动态上下文 snapshot，不再和用户正文共用 inboundCap：
+  // 用户正文仍按 inboundCap 截断，引用块自身按同一上限独立截断（不能互相挤掉）。
   check('H3：超长引用不会把本条正文挤掉（用户那句仍在）',
     textLong.includes('我让你评价这段话'), JSON.stringify(textLong.slice(-120)));
   check('H3：超长引用被截断（不至于顶掉整轮上下文）',
-    textLong.includes('引用过长，已截断') || textLong.length <= 4000, 'len=' + textLong.length);
-  check('H3：截断后总长度不超过 inboundCap（含截断提示本身）',
-    textLong.length <= 4000, 'len=' + textLong.length + ' cap=4000');
+    textLong.includes('引用过长，已截断'), 'len=' + textLong.length);
+  const quoteStart = textLong.indexOf('（引用的');
+  const quoteEnd = textLong.indexOf('）\n</system-reminder>', quoteStart);
+  const quoteLen = quoteStart >= 0 && quoteEnd > quoteStart ? quoteEnd - quoteStart + 1 : -1;
+  check('H3：用户正文与引用块各自遵守 inboundCap（引用块独立截断，不合并计量）',
+    quoteLen > 0 && quoteLen <= 4002 && textLong.length <= 4200,
+    'quoteLen=' + quoteLen + ' total=' + textLong.length);
 
   console.log('\n4a1f. M9/M10/M11：图片占位符归属、前缀/私聊也收引用、同一 id 只拉一次');
   // M9：引用正文里字面出现「[图片]」时，不能抢占本条消息的图片标签。
@@ -1114,7 +1144,7 @@ const QQ_HEADER_RE = /^\[[^\]]*\]\s*/;
       JSON.stringify(visionReply.slice(0, 240)));
   }
 
-  console.log('\n4b2. 回复别人时，被回复消息的图片也被识别并入');
+  console.log('\n4b2. 回复别人时，被回复消息的图片不再自动识别，改为引用上下文提示走 qq_history');
   mock.history.length = 0;
   mock.extraMessages.length = 0;
   const repImgMsg = 600070;
@@ -1122,27 +1152,32 @@ const QQ_HEADER_RE = /^\[[^\]]*\]\s*/;
     message: [{ type: 'image', data: { url: 'https://example.com/cat.png' } }], raw_message: '[图片]',
     sender: { user_id: 44444, nickname: '小红', card: '' } });
   const streamsBefore2 = visionCalls.filter((c) => c.kind === 'stream').length;
+  const refsBefore2 = visionRefs.length;
   const sentBefore2 = mock.sent.length;
   await fetch(mock.httpUrl + '/__inject', {
     method: 'POST', headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ message_type: 'group', group_id: 33333, user_id: 22222, nickname: '小明',
       message: [{ type: 'reply', data: { id: repImgMsg } }, { type: 'at', data: { qq: '10000' } }] }),
   });
-  const sent2 = await waitFor(() => (mock.sent.length > sentBefore2 ? mock.sent.slice(sentBefore2) : null), 15000, '被回复图片识别');
-  check('回复别人 + 被回复消息带图：触发处理', sent2.length > 0 && sent2[0].action === 'send_group_msg', JSON.stringify(sent2));
-  check('被回复消息的图片也被识别（stream 调用 +1）',
-    visionCalls.filter((c) => c.kind === 'stream').length === streamsBefore2 + 1,
-    'stream 总数=' + visionCalls.filter((c) => c.kind === 'stream').length);
+  const sent2 = await waitFor(() => (mock.sent.length > sentBefore2 ? mock.sent.slice(sentBefore2) : null), 15000, '被回复图片不自动识别');
+  check('回复别人 + 被回复消息带图：仍触发处理', sent2.length > 0 && sent2[0].action === 'send_group_msg', JSON.stringify(sent2));
+  check('被回复消息的图片不再自动下载/识别（vision stream 与附件数都不增加）',
+    visionCalls.filter((c) => c.kind === 'stream').length === streamsBefore2 && visionRefs.length === refsBefore2,
+    'stream=' + String(visionCalls.filter((c) => c.kind === 'stream').length - streamsBefore2) + ' refs=' + String(visionRefs.length - refsBefore2));
   const text2 = textOf(sent2[0]);
-  check('被回复图片的识别文本并入 Agent 输入', text2.includes('【视觉识别】画面里是一只白猫'), JSON.stringify(text2.slice(0, 200)));
-  check('被回复图片不再以 [图片] 占位塞进消息文本（改由视觉识别并入）', !text2.includes('[图片]'), JSON.stringify(text2.slice(0, 200)));
+  check('不再把被回复图片描述/图片段塞进消息文本',
+    !text2.includes('【视觉识别】') && !text2.includes('[被回复消息的图片]') && !text2.includes('[图片描述]\n（被回复消息）'),
+    JSON.stringify(text2.slice(0, 280)));
+  check('引用隐藏上下文带上被回复消息 id 与图片数，并引导模型调 qq_history 指定范围',
+    text2.includes('消息 id=600070') && text2.includes('1 张图片') && text2.includes('from_message_id=600070') && text2.includes('to_message_id=600070'),
+    JSON.stringify(text2.slice(0, 320)));
   {
-    const replyRef = visionRefs[visionRefs.length - 1];
-    const replyName = replyRef === undefined ? '' : replyRef.name;
-    check('显式识图模型路径：被回复消息的图片单列一段并带 sha1 名',
-      text2.includes('[被回复消息的图片] ' + replyName), JSON.stringify(text2.slice(0, 260)));
-    check('显式识图模型路径：被回复图片的描述也归到底部并标明来源',
-      text2.includes('[图片描述]\n（被回复消息）<' + replyName + '> 【视觉识别】'), JSON.stringify(text2.slice(0, 320)));
+    const quoteAgent2 = agents.get('qqbot-group-33333');
+    const preStep2 = Array.isArray(quoteAgent2 && quoteAgent2.lastPreStepMessages) ? quoteAgent2.lastPreStepMessages : [];
+    const quoteSnap2 = preStep2.find((m) => m && m.source && m.source.kind === 'qq-quote-context');
+    check('被回复图片提示走 qq-quote-context snapshot（模型可见、用户对话框不见）',
+      quoteSnap2 !== undefined && quoteSnap2.source.form === 'snapshot' && quoteSnap2.content[0].text.includes('from_message_id=600070'),
+      JSON.stringify(quoteSnap2 && quoteSnap2.content[0].text.slice(0, 200)));
   }
 
   console.log('\n4b2a. 识别文本不重复（text-delta 与 block-end 只能二选一）');

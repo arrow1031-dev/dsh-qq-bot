@@ -308,7 +308,7 @@ console.log('\n5. tools：qqbot send / qq_sticker / qq_send_file 走 outbound �
   }
 }
 
-console.log('\n6. turn-runtime：流式回复遇行末 [切] 关闭 stream 改走普通发送');
+console.log('\n6. turn-runtime：流式回复遇行末 [/br/] 关闭 stream 改走普通发送');
 {
   const { createTurnRuntime } = await import('../lib/gateway/turn-runtime.js');
   const { buildPersonaHint } = await import('../lib/gateway/turn-text.js');
@@ -327,7 +327,7 @@ console.log('\n6. turn-runtime：流式回复遇行末 [切] 关闭 stream 改�
       session: { deriveMessages: () => messages.slice() },
       followup(message) {
         messages.push({ id: message.id, role: 'user', content: message.content, source: message.source });
-        messages.push({ id: 'asst-1', role: 'assistant', content: [{ type: 'text', text: '第一段[切]\n第二段' }], source: { kind: 'model' } });
+        messages.push({ id: 'asst-1', role: 'assistant', content: [{ type: 'text', text: '第一段[/br/]\n第二段' }], source: { kind: 'model' } });
       },
       async whenIdle() {},
     };
@@ -363,8 +363,8 @@ console.log('\n6. turn-runtime：流式回复遇行末 [切] 关闭 stream 改�
     await runtime.runTurn(entry, frame, 'hi', 1, true, false, { userId: 'u1', groupId: null, tier: 'owner', owner: true, sources: [] });
     const streamKey = 'o:u1:m1';
     check('流式开启时先登记 streamKey（初始 push）', pushes.length === 1 && pushes[0][0] === streamKey && pushes[0][1] && pushes[0][1].msgId === 'm1', json(pushes));
-    check('回复含行末 [切]：取消 stream、不再 push/end', cancels.length === 1 && cancels[0] === streamKey && ends.length === 0 && pushes.length === 1, json({ cancels, ends, pushes: pushes.length }));
-    check('改走普通发送：sendReply 拿到完整原文（由翻译器按 [切] 分条）', replies.length === 1 && replies[0].frame === frame && replies[0].text === '第一段[切]\n第二段' && replies[0].quote === false, json(replies));
+    check('回复含行末 [/br/]：取消 stream、不再 push/end', cancels.length === 1 && cancels[0] === streamKey && ends.length === 0 && pushes.length === 1, json({ cancels, ends, pushes: pushes.length }));
+    check('改走普通发送：sendReply 拿到完整原文（由翻译器按 [/br/] 分条）', replies.length === 1 && replies[0].frame === frame && replies[0].text === '第一段[/br/]\n第二段' && replies[0].quote === false, json(replies));
     check('回合计数照常 +1', state.stats.replies === 1 && entry.turns === 1);
   } finally {
     try { rmSync(tmpRoot, { recursive: true, force: true }); } catch { /* ignore */ }

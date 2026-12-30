@@ -18,14 +18,14 @@
         "unit": "条",
         "mode": "slider"
       },
-      "hint": "群友发图并 @ 机器人时，以那条消息为起点往回找，这么多条消息内的图片才会识别；更早的图直接跳过，别人之前发过的图也不会被重复识别"
+      "hint": "未指定消息范围时，以触发消息为起点往旧方向看这么多条消息，只有窗口内的图片会被识别；更早的图直接跳过，别人之前发过的图也不会被重复识别"
     },
     {
       "path": [
         "history",
         "imageLimit"
       ],
-      "label": "这个范围内最多识别几张图",
+      "label": "默认最多识别几张图",
       "kind": "number",
       "num": {
         "min": 1,
@@ -34,7 +34,39 @@
         "unit": "张",
         "mode": "slider"
       },
-      "hint": "上面那个范围里最多识别几张图，从最新的开始数；最小按 1 处理，想彻底关掉识图请把上面的「图片视觉」开关关掉"
+      "hint": "未传 image_limit 且未指定 from/to_message_id 范围时，锚点窗口内最多识别几张图（从最新开始数）；模型传 image_limit 可在这个值上下少拉/多拉，但不会超过下面的单次硬上限"
+    },
+    {
+      "path": [
+        "history",
+        "maxCount"
+      ],
+      "label": "单次最多拉取几条消息",
+      "kind": "number",
+      "num": {
+        "min": 1,
+        "max": 200,
+        "step": 1,
+        "unit": "条",
+        "mode": "slider"
+      },
+      "hint": "每次调用 qq_history 最多返回多少条消息（默认 50，最大 200）；模型传的 count 超过会按此上限截断，翻页继续用 before_seq"
+    },
+    {
+      "path": [
+        "history",
+        "maxImagesPerCall"
+      ],
+      "label": "单次拉取图片上限（硬上限）",
+      "kind": "number",
+      "num": {
+        "min": 1,
+        "max": 50,
+        "step": 1,
+        "unit": "张",
+        "mode": "slider"
+      },
+      "hint": "每次调用 qq_history 最多识别几张图的硬上限（默认 20，最大 50）；模型传 image_limit 只能在上限内少拉，不能超过。单回合里多轮 qq_history 每轮分别计数，不累计封顶"
     }
   ]
 }

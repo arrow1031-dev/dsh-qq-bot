@@ -187,6 +187,7 @@ console.log('\n6. TurnRunner 通知回合：guest 身份 / 静默 / 显式 Messa
     const agent = makeAgent(agentOptions);
     const entry = { key: 'group-55', sessionId: 'qqbot-group-55', generation: 1, turns: 0, dshAllowed: true, agent };
     const seenSpeakers = [];
+    const cleaned = [];
     const origFollowup = agent.followup.bind(agent);
     agent.followup = (message) => { seenSpeakers.push(entry.turnSpeaker); origFollowup(message); };
     const turnQueue = createTurnQueue({ log: () => {} });
@@ -198,10 +199,11 @@ console.log('\n6. TurnRunner 通知回合：guest 身份 / 静默 / 显式 Messa
       turnQueue,
       noticeService: notices,
       outbound: { send: async (target, text, opts) => { sent.push({ target, text, opts }); return { ok: true }; } },
+      cleanupImageCache: async (e) => { cleaned.push(e); },
       ...(runnerOptions.refTimers === true ? { timers: { setTimeout: (fn, ms) => ({ handle: setTimeout(fn, ms) }), clearTimeout: (wrapped) => { if (wrapped && wrapped.handle) clearTimeout(wrapped.handle); } } } : {}),
       log: () => {},
     });
-    return { runner, entry, agent, sent, seenSpeakers, notices, turnQueue };
+    return { runner, entry, agent, sent, seenSpeakers, notices, turnQueue, cleaned };
   }
 
   const ok = makeRunner({ reply: '接一句' });
@@ -217,6 +219,8 @@ console.log('\n6. TurnRunner 通知回合：guest 身份 / 静默 / 显式 Messa
     ok.sent.length === 1 && ok.sent[0].target && ok.sent[0].target.kind === 'group' && ok.sent[0].target.id === '55' && ok.sent[0].opts.source.kind === 'proactive',
     JSON.stringify(ok.sent[0] && { target: ok.sent[0].target, source: ok.sent[0].opts && ok.sent[0].opts.source }));
   check('通知回合结束后 pendingTurns 归零', ok.turnQueue.pendingOf(ok.entry) === 0);
+  check('通知回合正常结算会清理会话图片缓存（qq_history 下载的原图在此列）',
+    ok.cleaned.length === 1 && ok.cleaned[0] === ok.entry, JSON.stringify(ok.cleaned.length));
   check('策略 section 挂在 systemPrompt 上（qq:proactive, order 210）', (() => {
     // agent.ctx.get 没有 systemPrompt 时安全返回 false；再验有 systemPrompt 的 agent
     const r = makeRunner();
@@ -256,6 +260,7 @@ console.log('\n6. TurnRunner 通知回合：guest 身份 / 静默 / 显式 Messa
   check('超时：保留 guest 快照与 dshAllowed=false（fail-closed）',
     hang.entry.turnSpeaker && hang.entry.turnSpeaker.owner === false && hang.entry.dshAllowed === false && hang.turnQueue.pendingOf(hang.entry) === 0,
     JSON.stringify({ tp: hang.entry.turnSpeaker, dsh: hang.entry.dshAllowed, pending: hang.turnQueue.pendingOf(hang.entry) }));
+  check('超时通知回合不立即清理图片缓存（残留回合可能还在用图，交给 sweep 兜底）', hang.cleaned.length === 0, String(hang.cleaned.length));
 
   // guardUnavailable：不投递
   const guard = makeRunner();
