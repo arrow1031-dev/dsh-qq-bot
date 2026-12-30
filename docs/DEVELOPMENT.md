@@ -46,7 +46,7 @@ node test/run-all.mjs
 - 用 `@param {X} deps.foo` 这类**限定名**时，父参数必须保持 `@param {object} deps`；
   把它换成 `Record<string, any>` 会报 TS8032（「限定名不能没有前导的 @param {object}」）
 
-## 2. 测试（84 个套件 / 3633 项）
+## 2. 测试（84 个套件 / 3638 项）
 
 ```sh
 node test/run-all.mjs      # 一键全量（套件失败会自动重试一次，重试通过会标注）
@@ -81,7 +81,7 @@ npm test                   # 同上
 | `test-image-hint-context.mjs` | 42 | 图片提示按需动态注入（P2-3）：`messageNeedsImageHint` 判定（image 块 / `[图片<name>]` / `[图片描述]` / `[被回复消息的图片]` / `[图片文件]`、裸 `[图片]` 不算）、snapshot 消息形态与闭合标签转义、纯文字零注入、带图一次/去重/新图再注入/配置热更新/留空不注入、无 `ctx.on` 回退内联与 `runTurn` 端到端 |
 | `test-flow-resume.mjs` | 68 | 授权后续跑：`/auth` 通过后重跑被拦回合；失败只打一行日志、不惊动用户；agent 级系统提示注册契约（人格 / 风格 / 回复格式段的段名与 order 60/70/80、只注册一次、留空不注入、无服务静默跳过、失败不外抛），人格/风格改 provider 函数后的配置热更新、与宿主 order 100 不撞号及相对顺序稳定，以及图片提示改为 agent/pre-step 按需钩子（不再静态段） |
 | `test-proactive.mjs` | 76 | 主动发言纯逻辑（时间窗、判据、去重、两段式、人格优先级、表情包关键词与发送方式） |
-| `test-proactive-wiring.mjs` | 30 | 主动发言接线：依赖键名对账（getSessionApi / runNoticeTurn）、缺依赖启动即告警、NoticeKind/NoticeService 形态（source.form=notice、summary≤120、不冒充用户）、真实 tick 行为（R6：host-persona 死代码已删，其 9 条专属断言随模块移除） |
+| `test-proactive-wiring.mjs` | 35 | 主动发言接线：依赖键名对账（getSessionApi / runNoticeTurn）、缺依赖启动即告警、NoticeKind/NoticeService 形态（source.form=notice、summary≤120、不冒充用户）、真实 tick 行为（R6：host-persona 死代码已删，其 9 条专属断言随模块移除）；通知带图片提示/最新消息锚点/qq_history 通知回合强制带图 |
 | `test-proactive-round.mjs` | 62 | 主动发言回合端到端（P1-2 后）：确定性闸门 → 会话通知投递（notice）→ 常规回合 → OutboundService 出站；空回复/静默丢弃、超时取消残留回合、不再直调 ctx.llm.stream |
 | `test-notice-service.mjs` | 60 | SessionNoticeService + NoticeKind + TurnRunner 通知回合（P1-2）：form=notice / summary≤120 / kind≠user、wake/steer/next-step/silent 语义、dedupe/cancel、guest 身份隔离、超时 fail-closed、空回复/静默标记丢弃 |
 | `test-admin.mjs` | 40 | 权限 · 群管理 · 访客工具闸 |

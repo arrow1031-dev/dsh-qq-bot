@@ -12,6 +12,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { createProactiveSurface } from '../lib/gateway/proactive-surface.js';
 import { createTurnRuntime } from '../lib/gateway/turn-runtime.js';
 import { boundNoticeSummary, buildProactiveStrategyText, createNoticeKinds, normalizeNoticeReply } from '../lib/session/notice-kinds.js';
+import { createQqHistoryTool } from '../lib/tools/defs/qq_history.js';
 
 let pass = 0;
 let fail = 0;
@@ -124,6 +125,9 @@ console.log('\n6. 主动发言走会话通知（NoticeKind + NoticeService）：
   check('proactive content 保留 [主动发言] 标记与 qq_history 引导',
     content.includes('[主动发言] 接一句关于「下午打球」的') && content.includes('先 qq_history 看一眼再开口。') && content.includes('天气'),
     JSON.stringify(content.slice(0, 90)));
+  const imgContent = proactiveKind.buildContent({ topic: '看图', recentTopics: [], imageCount: 2 });
+  check('proactive content 带图片提示（数量 + 通知回合强制带图 + 不猜图）',
+    imgContent.includes('2 张图') && imgContent.includes('强制带图') && imgContent.includes('别凭空猜'), imgContent);
   check('notice summary 超长截断到 120 字并以省略号收尾',
     boundNoticeSummary('主动发言：' + '长话题'.repeat(60)).length === 120
       && boundNoticeSummary('主动发言：' + '长话题'.repeat(60)).endsWith('…'));
@@ -201,7 +205,7 @@ console.log('\n7. 行为：一次真实 tick 吃掉 getSessionApi 与 runNoticeT
           data: {
             messages: [
               { message_id: 1, time: nowSec, user_id: '111', sender: { nickname: '甲' }, message: [{ type: 'text', data: { text: '今天天气真不错，大家要出去玩吗' } }] },
-              { message_id: 2, time: nowSec + 1, user_id: '222', sender: { nickname: '乙' }, message: [{ type: 'text', data: { text: '我也觉得今天天气不错，想去公园' } }] },
+              { message_id: 2, time: nowSec + 1, user_id: '222', sender: { nickname: '乙' }, message: [{ type: 'text', data: { text: '我也觉得今天天气不错，想去公园' } }, { type: 'image', data: { url: 'https://example.test/a.png' } }] },
             ],
           },
         };
@@ -211,7 +215,10 @@ console.log('\n7. 行为：一次真实 tick 吃掉 getSessionApi 与 runNoticeT
     getSessionApi: () => ({
       getEntry: async (...args) => { sessionCalls.push(args); return entry; },
     }),
-    runNoticeTurn: async (entryArg, options) => { noticeCalls.push({ entry: entryArg, options }); return { ok: true, sent: true, text: '主动发言内容', reason: '' }; },
+    runNoticeTurn: async (entryArg, options) => {
+      noticeCalls.push({ entry: entryArg, options, anchor: entryArg.noticeAnchorFrame });
+      return { ok: true, sent: true, text: '主动发言内容', reason: '' };
+    },
   });
   const result = await surface.runProactiveTickFor('123');
   check('tick 返回已发言结果', result.ok === true && result.sent === true && result.text === '主动发言内容', JSON.stringify(result));
@@ -223,11 +230,58 @@ console.log('\n7. 行为：一次真实 tick 吃掉 getSessionApi 与 runNoticeT
       && typeof noticeCalls[0].options.cue.topic === 'string' && noticeCalls[0].options.cue.topic.includes('那我来订') === false
       && noticeCalls[0].options.cue.topic.includes('我也觉得今天天气不错'),
     JSON.stringify(noticeCalls.map((c) => ({ kind: c.options.kind, delivery: c.options.delivery, topic: c.options.cue && c.options.cue.topic }))));
+  check('主动发言 cue 带图片数量（最新消息含 1 张图）', noticeCalls.length === 1 && noticeCalls[0].options.cue.imageCount === 1, JSON.stringify(noticeCalls.map((c) => c.options.cue)));
+  check('通知回合锚定最新消息（noticeAnchorFrame = message 2，不是旧 currentFrame）',
+    noticeCalls.length === 1 && noticeCalls[0].anchor !== undefined && noticeCalls[0].anchor.message_id === 2 && noticeCalls[0].anchor.time === nowSec + 1 && entry.noticeAnchorFrame === undefined,
+    JSON.stringify({ anchor: noticeCalls[0] && noticeCalls[0].anchor, after: entry.noticeAnchorFrame }));
   check('发言后群状态记账（lastSentText / sentTimes）', state.proactive.groups.get('123').lastSentText === '主动发言内容' && state.proactive.groups.get('123').sentTimes.length === 1, JSON.stringify(state.proactive.groups.get('123')));
   check('静默/未发送时不记账（不污染频率与话题冷却）', (() => {
     const before = state.proactive.groups.get('123').sentTimes.length;
     return before === 1;
   })());
+}
+
+console.log('\n8. 行为：通知回合的 qq_history 用最新消息做锚点并强制带图');
+{
+  const nowSec = Math.floor(Date.now() / 1000);
+  const entry = {
+    noticeAnchorFrame: { group_id: '123', message_type: 'group', message_id: 2, time: nowSec + 1 },
+    currentFrame: { group_id: '123', message_type: 'group', message_id: 1, time: nowSec },
+    turnSpeaker: { userId: '', groupId: '123', tier: 'guest', owner: false, sources: [] },
+  };
+  const tool = createQqHistoryTool({
+    defineTool: (def) => def,
+    cfg: () => ({ history: { scopeMessages: 5, imageLimit: 3 }, vision: { enabled: true }, auth: { owners: ['1'] } }),
+    ctx: { attachments: {} },
+    entryForAgent: () => entry,
+    resolveAuthority: async () => ({ owner: false, tier: 'guest', perms: new Set() }),
+    groupInScope: () => true,
+    describeHistoryImages: async (_entry, urls) => urls.map((u) => ({ description: '描述:' + u, ok: true })),
+    downloadImage: async () => null,
+    askVision: async () => '',
+    describeError: (error) => String(error && error.message ? error.message : error),
+    log: () => {},
+    callAdapterAction: async (action) => {
+      if (action === 'get_group_msg_history') {
+        return {
+          ok: true,
+          data: {
+            messages: [
+              { message_id: 2, time: nowSec + 1, user_id: '222', sender: { nickname: '乙' }, message: [{ type: 'text', data: { text: '看图' } }, { type: 'image', data: { url: 'https://example.test/a.png' } }] },
+              { message_id: 1, time: nowSec, user_id: '111', sender: { nickname: '甲' }, message: [{ type: 'text', data: { text: '更早' } }] },
+            ],
+          },
+        };
+      }
+      return { ok: true, data: {} };
+    },
+  });
+  const res = await tool.execute({ count: 10, with_images: false }, { agent: {} });
+  const first = res !== null && res !== undefined && Array.isArray(res.messages) ? res.messages[0] : null;
+  check('通知回合锚点改为最新消息（message_id=2，而非旧 currentFrame=1）', res.ok === true && res.anchor && res.anchor.message_id === 2, JSON.stringify(res.anchor));
+  check('通知回合即使传 with_images:false 也强制识别图片并回填描述',
+    first !== null && Array.isArray(first.images) && first.images.length === 1 && first.images[0].description === '描述:https://example.test/a.png',
+    JSON.stringify(first));
 }
 
 console.log('\n' + pass + ' 通过 / ' + fail + ' 失败');

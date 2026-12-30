@@ -117,7 +117,7 @@ const SUITE_BASELINE = Object.freeze({
   'test-plugin.mjs': 191,
   'test-protocol-capabilities.mjs': 43, // P2-1 新增
   'test-proactive-round.mjs': 62,
-  'test-proactive-wiring.mjs': 30,    // R6：host-persona 死代码删除，去掉其专属 9 条断言
+  'test-proactive-wiring.mjs': 35,    // R6 后 30；+5：主动发言通知带图片提示/最新消息锚点/qq_history 通知回合强制带图
   'test-proactive.mjs': 76,
   'test-qq-approval.mjs': 57,
   'test-qq-send-file.mjs': 42,
